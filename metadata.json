@@ -1,0 +1,6 @@
+{
+  "name": "AquaPure Commerce",
+  "description": "Commercial and residential water purifier e-commerce platform with Customer, Dealer B2B, and Admin experiences powered by Firebase, Razorpay Test Mode, Cloudinary, and OpenStreetMap.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

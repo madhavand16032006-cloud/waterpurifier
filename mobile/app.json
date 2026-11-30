@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "name": "AquaPure Commerce",
+    "slug": "aquapure-commerce",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0B1F3A",
+      "resizeMode": "contain"
+    },
+    "android": {
+      "package": "com.aquapure.commerce",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1F3A"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-notifications",
+      "expo-location"
+    ]
+  }
+}
