@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "AquaPure Commerce",
-    "slug": "aquapure-commerce",
+    "slug": "waterpurifier",
+    "owner": "omtecho",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -24,6 +25,11 @@
     "plugins": [
       "expo-notifications",
       "expo-location"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "99e438e3-2f2f-47e2-9390-429312bce690"
+      }
+    }
   }
 }
