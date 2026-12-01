@@ -7,12 +7,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { X } from 'lucide-react-native';
 import { useMobileApp } from '../context/MobileAppContext';
 import {
-  authorizeMobileSandboxPayment,
   verifyMobileRazorpayPayment,
   type MobileRazorpayOrderResult,
 } from '../services/razorpay';
@@ -38,7 +37,7 @@ interface RazorpayCheckoutModalProps {
 
 export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
   session,
-  title = 'Razorpay Test Mode Gateway',
+  title = 'Razorpay Checkout',
   customerName = 'AquaPure Customer',
   customerEmail = '',
   customerPhone = '',
@@ -49,8 +48,15 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
   const { colors } = useMobileApp();
   const [busy, setBusy] = useState(false);
 
+  const isRealCheckout = Boolean(
+    session &&
+      (session.mode === 'razorpay_checkout' || session.mode === 'razorpay_live_test') &&
+      session.keyId &&
+      !session.keyId.includes('sandbox')
+  );
+
   const checkoutHtml = useMemo(() => {
-    if (!session || session.mode !== 'razorpay_live_test') return '';
+    if (!session || !isRealCheckout) return '';
     const optionsJson = JSON.stringify({
       key: session.keyId,
       amount: session.amountPaise,
@@ -87,7 +93,7 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
         text-align: center;
       }
       .card { max-width: 320px; }
-      .muted { color: #94A3B8; font-size: 13px; margin-top: 8px; }
+      .muted { color: #94A3B8; font-size: 13px; margin-top: 8px; line-height: 1.45; }
       button {
         margin-top: 16px;
         background: #0284C7;
@@ -103,9 +109,9 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
   </head>
   <body>
     <div class="card">
-      <div style="font-size:17px;font-weight:700;">Opening Razorpay Checkout...</div>
-      <div class="muted" id="status">Please complete payment in the secure test sheet.</div>
-      <button id="retryBtn" style="display:none;" onclick="openCheckout()">Retry Razorpay Checkout</button>
+      <div style="font-size:17px;font-weight:700;">Connecting to Razorpay...</div>
+      <div class="muted" id="status">Loading UPI, Card &amp; NetBanking options.</div>
+      <button id="retryBtn" style="display:none;" onclick="openCheckout()">Open Razorpay Checkout</button>
     </div>
     <script>
       function postMsg(obj) {
@@ -116,7 +122,7 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
       function openCheckout() {
         try {
           if (typeof Razorpay === 'undefined') {
-            document.getElementById('status').innerText = 'Unable to load Razorpay Checkout script.';
+            document.getElementById('status').innerText = 'Unable to load Razorpay Checkout. Check your internet connection.';
             document.getElementById('retryBtn').style.display = 'inline-block';
             return;
           }
@@ -143,31 +149,50 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
     </script>
   </body>
 </html>`;
-  }, [session, customerName, customerEmail, customerPhone]);
-
-  const handleSandboxOutcome = async (outcome: 'success' | 'failure') => {
-    if (!session) return;
-    setBusy(true);
-    try {
-      const authRes = await authorizeMobileSandboxPayment(session.razorpayOrderId, outcome);
-      const verified = await verifyMobileRazorpayPayment(authRes);
-      await onVerified({
-        razorpayOrderId: verified.razorpayOrderId,
-        razorpayPaymentId: verified.razorpayPaymentId,
-        paymentVerificationToken: verified.paymentVerificationToken,
-      });
-    } catch (err) {
-      onFailed(err instanceof Error ? err.message : 'Payment failed');
-    } finally {
-      setBusy(false);
-    }
-  };
+  }, [session, isRealCheckout, customerName, customerEmail, customerPhone]);
 
   if (!session) return null;
 
-  if (session.mode === 'razorpay_live_test') {
+  if (!isRealCheckout) {
     return (
-      <Modal visible={Boolean(session)} animationType="slide" onRequestClose={onClose}>
+      <Modal visible={Boolean(session)} transparent animationType="slide" onRequestClose={onClose}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
+          <View
+            style={{
+              backgroundColor: colors.card,
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              padding: 20,
+              paddingBottom: 32,
+              gap: 12,
+            }}
+          >
+            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>
+              Razorpay Server Keys Needed
+            </Text>
+            <Text style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 19 }}>
+              Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Vercel Project Settings -&gt; Environment Variables and redeploy so payments open Razorpay directly.
+            </Text>
+            <Pressable
+              onPress={onClose}
+              style={{
+                backgroundColor: colors.navy,
+                paddingVertical: 13,
+                borderRadius: 10,
+                alignItems: 'center',
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal visible={Boolean(session)} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1, backgroundColor: '#0B1F3A' }} edges={['top', 'bottom']}>
           <View
             style={{
@@ -181,18 +206,20 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
               borderColor: 'rgba(255,255,255,0.12)',
             }}
           >
-            <View>
-              <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '800' }}>{title}</Text>
-              <Text style={{ color: '#94A3B8', fontSize: 12 }}>
-                Order {session.razorpayOrderId} · ₹{session.amountInr.toLocaleString('en-IN')}
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '800' }}>
+                {title}
+              </Text>
+              <Text numberOfLines={1} style={{ color: '#94A3B8', fontSize: 12 }}>
+                {session.razorpayOrderId} · ₹{session.amountInr.toLocaleString('en-IN')}
               </Text>
             </View>
             <Pressable
               onPress={onClose}
               disabled={busy}
               style={{
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 borderRadius: 10,
                 backgroundColor: 'rgba(255,255,255,0.12)',
                 alignItems: 'center',
@@ -210,6 +237,9 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
               javaScriptEnabled
               domStorageEnabled
               thirdPartyCookiesEnabled
+              javaScriptCanOpenWindowsAutomatically
+              setSupportMultipleWindows={false}
+              allowsInlineMediaPlayback
               mixedContentMode="always"
               onShouldStartLoadWithRequest={(req) => {
                 const url = req.url || '';
@@ -278,65 +308,13 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
               >
                 <ActivityIndicator size="large" color="#38BDF8" />
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>
-                  Verifying Razorpay signature...
+                  Confirming payment with Razorpay...
                 </Text>
               </View>
             )}
           </View>
         </SafeAreaView>
-      </Modal>
-    );
-  }
-
-  return (
-    <Modal visible={Boolean(session)} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-        <View
-          style={{
-            backgroundColor: colors.card,
-            borderTopLeftRadius: 20,
-            borderTopRightRadius: 20,
-            padding: 20,
-            paddingBottom: 32,
-            gap: 14,
-          }}
-        >
-          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>{title}</Text>
-          <Text style={{ fontSize: 13, color: colors.textSecondary }}>
-            Order ID: {session.razorpayOrderId} · Amount: ₹{session.amountInr.toLocaleString('en-IN')}
-          </Text>
-          <Pressable
-            disabled={busy}
-            onPress={() => handleSandboxOutcome('success')}
-            style={{
-              backgroundColor: colors.success,
-              paddingVertical: 14,
-              borderRadius: 10,
-              alignItems: 'center',
-              opacity: busy ? 0.65 : 1,
-            }}
-          >
-            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
-              {busy ? 'Verifying Payment...' : 'Authorize Test Payment (Success)'}
-            </Text>
-          </Pressable>
-          <Pressable
-            disabled={busy}
-            onPress={() => handleSandboxOutcome('failure')}
-            style={{
-              backgroundColor: colors.dangerSoft,
-              paddingVertical: 12,
-              borderRadius: 10,
-              alignItems: 'center',
-            }}
-          >
-            <Text style={{ color: colors.danger, fontWeight: '700' }}>Simulate Bank Decline</Text>
-          </Pressable>
-          <Pressable onPress={onClose} disabled={busy} style={{ alignItems: 'center', paddingVertical: 8 }}>
-            <Text style={{ color: colors.textMuted, fontWeight: '600' }}>Cancel</Text>
-          </Pressable>
-        </View>
-      </View>
+      </SafeAreaProvider>
     </Modal>
   );
 };

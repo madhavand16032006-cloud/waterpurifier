@@ -1,9 +1,12 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, type User } from 'firebase/auth';
 import {
+  collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   initializeFirestore,
   serverTimestamp,
@@ -11,6 +14,7 @@ import {
   updateDoc,
   type Firestore,
 } from 'firebase/firestore';
+import { MOBILE_CATALOG, type MobileProduct } from '../data/catalog';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
@@ -333,5 +337,196 @@ export async function submitDealerApplication(input: {
     await setDoc(doc(db, 'dealers', user.uid), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `dealers/${user.uid}`);
+  }
+}
+
+export interface AdminSaveMobileProductInput {
+  id?: string;
+  sku: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+  description?: string;
+  imageUrl?: string;
+  retailPrice: number;
+  wholesalePrice: number;
+  minBulkQty: number;
+  stockQty: number;
+  warrantyMonths?: number;
+  rating?: number;
+  reviewCount?: number;
+  isFeatured?: boolean;
+  isBestSeller?: boolean;
+  isPublished: boolean;
+  specifications?: Record<string, string>;
+}
+
+function toValidDocId(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return (cleaned || `prod_${Date.now()}`).slice(0, 120);
+}
+
+export async function adminSaveMobileProduct(input: AdminSaveMobileProductInput): Promise<string> {
+  await requireVerifiedSession();
+
+  const id = toValidDocId(input.id || `prod_${input.sku}`);
+  const sku = input.sku.trim().slice(0, 40);
+  const name = input.name.trim().slice(0, 160);
+  const retailPrice = Math.max(0, Math.round(input.retailPrice));
+  const wholesalePrice = Math.max(0, Math.round(input.wholesalePrice));
+  const minBulkQty = Math.max(1, Math.round(input.minBulkQty));
+  const stockQty = Math.max(0, Math.round(input.stockQty));
+
+  if (sku.length < 3) throw new Error('SKU must be at least 3 characters.');
+  if (name.length < 2) throw new Error('Product name must be at least 2 characters.');
+
+  const ref = doc(db, 'products', id);
+  const existingSnap = await getDoc(ref);
+
+  const baseFields: Record<string, unknown> = {
+    id,
+    sku,
+    name,
+    categoryId: input.categoryId,
+    categoryName: input.categoryName.trim().slice(0, 80),
+    description: (input.description || 'Precision AquaPure filtration system').trim().slice(0, 2500),
+    retailPrice,
+    wholesalePrice,
+    minBulkQty,
+    stockQty,
+    warrantyMonths: Math.max(0, Math.round(input.warrantyMonths ?? 12)),
+    rating: typeof input.rating === 'number' ? Math.min(5, Math.max(0, input.rating)) : 4.7,
+    reviewCount: typeof input.reviewCount === 'number' ? Math.max(0, Math.round(input.reviewCount)) : 0,
+    isFeatured: Boolean(input.isFeatured),
+    isBestSeller: Boolean(input.isBestSeller),
+    isPublished: Boolean(input.isPublished),
+    specifications: input.specifications || {},
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.imageUrl && input.imageUrl.trim()) {
+    baseFields.imageUrl = input.imageUrl.trim().slice(0, 500);
+  }
+
+  try {
+    if (existingSnap.exists()) {
+      await updateDoc(ref, baseFields);
+    } else {
+      await setDoc(ref, {
+        ...baseFields,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    await setDoc(doc(db, 'inventory', id), {
+      productId: id,
+      sku,
+      productName: name,
+      stockQty,
+      reorderLevel: Math.max(5, minBulkQty),
+      warehouseLocation: 'Central Fulfillment Hub',
+      updatedAt: serverTimestamp(),
+    }).catch(() => undefined);
+
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `products/${id}`);
+  }
+}
+
+export async function adminDeleteMobileProduct(productId: string): Promise<void> {
+  await requireVerifiedSession();
+  try {
+    await deleteDoc(doc(db, 'products', productId));
+    await deleteDoc(doc(db, 'inventory', productId)).catch(() => undefined);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `products/${productId}`);
+  }
+}
+
+export async function adminSeedMobileCatalog(): Promise<number> {
+  await requireVerifiedSession();
+  try {
+    const existingSnap = await getDocs(collection(db, 'products'));
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+    let createdCount = 0;
+
+    for (const item of MOBILE_CATALOG as MobileProduct[]) {
+      if (existingIds.has(item.id)) continue;
+      await setDoc(doc(db, 'products', item.id), {
+        id: item.id,
+        sku: item.sku,
+        name: item.name,
+        categoryId: item.categoryId,
+        categoryName: item.categoryName,
+        description: item.description,
+        retailPrice: item.retailPrice,
+        wholesalePrice: item.wholesalePrice,
+        minBulkQty: item.minBulkQty,
+        stockQty: item.stockQty,
+        warrantyMonths: item.warrantyMonths,
+        rating: item.rating,
+        reviewCount: item.reviewCount,
+        isFeatured: item.isFeatured,
+        isBestSeller: item.isBestSeller,
+        isPublished: item.isPublished,
+        specifications: item.specifications || {},
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      createdCount += 1;
+    }
+    return createdCount;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'products/seed');
+  }
+}
+
+export async function adminUpdateMobileOrderStatus(
+  orderId: string,
+  orderStatus: 'placed' | 'approved' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'rejected'
+): Promise<void> {
+  await requireVerifiedSession();
+  try {
+    await updateDoc(doc(db, 'orders', orderId), {
+      orderStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
+export async function adminUpdateMobileDealerStatus(
+  dealerId: string,
+  status: 'pending' | 'approved' | 'rejected' | 'suspended'
+): Promise<void> {
+  await requireVerifiedSession();
+  try {
+    await updateDoc(doc(db, 'dealers', dealerId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `dealers/${dealerId}`);
+  }
+}
+
+export async function adminUpdateMobileServiceStatus(
+  bookingId: string,
+  status: 'requested' | 'approved' | 'assigned' | 'in_progress' | 'completed' | 'cancelled'
+): Promise<void> {
+  await requireVerifiedSession();
+  try {
+    await updateDoc(doc(db, 'serviceBookings', bookingId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `serviceBookings/${bookingId}`);
   }
 }

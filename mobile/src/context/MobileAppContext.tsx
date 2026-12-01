@@ -25,6 +25,7 @@ interface MobileAppContextValue {
   firebaseUser: User | null;
   userProfile: MobileUserProfile | null;
   dealerProfile: MobileDealerProfile | null;
+  isAdmin: boolean;
   authLoading: boolean;
   refreshAuthUser: () => Promise<void>;
   products: MobileProduct[];
@@ -45,6 +46,8 @@ interface MobileAppContextValue {
 }
 
 const MobileAppContext = createContext<MobileAppContextValue | undefined>(undefined);
+
+const BOOTSTRAP_ADMIN_EMAIL = 'madhavand734@gmail.com';
 
 export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [darkMode, setDarkMode] = useState(false);
@@ -249,6 +252,11 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return token;
   }, [firebaseUser?.uid]);
 
+  const isAdmin = Boolean(
+    firebaseUser?.emailVerified &&
+      (firebaseUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL || userProfile?.role === 'admin')
+  );
+
   const colors = darkMode ? DARK_COLORS : LIGHT_COLORS;
 
   return (
@@ -260,6 +268,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         firebaseUser,
         userProfile,
         dealerProfile,
+        isAdmin,
         authLoading,
         refreshAuthUser,
         products,

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Dimensions,
   Image,
+  KeyboardAvoidingView,
   Platform,
   StatusBar as RNStatusBar,
   View,
@@ -19,6 +20,7 @@ interface ScreenContainerProps {
   backgroundColor: string;
   forTab?: boolean;
   insideModal?: boolean;
+  avoidKeyboard?: boolean;
   style?: ViewStyle;
   children: React.ReactNode;
 }
@@ -27,19 +29,30 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
   backgroundColor,
   forTab = false,
   insideModal = false,
+  avoidKeyboard = false,
   style,
   children,
 }) => {
   const insets = useSafeAreaInsets();
-  const androidBar = Platform.OS === 'android' ? RNStatusBar.currentHeight ?? 28 : 0;
-  // Inside native Android Modals, SafeAreaProvider insets from the parent Activity
-  // may still apply or report 0 depending on OEM skin; floor with androidBar when needed.
+  const androidBar = Platform.OS === 'android' ? RNStatusBar.currentHeight ?? 30 : 0;
   const topPadding = insideModal
     ? Math.max(insets.top, Platform.OS === 'android' ? androidBar : 16)
     : Math.max(insets.top, androidBar);
   const bottomPadding = forTab
     ? 0
-    : Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 0);
+    : Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 0);
+
+  const inner = avoidKeyboard ? (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
+    >
+      {children}
+    </KeyboardAvoidingView>
+  ) : (
+    children
+  );
 
   return (
     <View
@@ -53,7 +66,7 @@ export const ScreenContainer: React.FC<ScreenContainerProps> = ({
         style,
       ]}
     >
-      {children}
+      {inner}
     </View>
   );
 };
@@ -97,7 +110,6 @@ export const ProductVisualFrame: React.FC<ProductVisualFrameProps> = ({
       (product.imageUrl.startsWith('http://') || product.imageUrl.startsWith('https://'))
   );
 
-  // Apply per-SKU focal crop only on photo 0 when not using a custom override
   const applyCrop = !disableFocalCrop && photoIndex === 0 && !sourceOverride && !hasRemoteImage;
   const scale = applyCrop ? Math.max(1, visual.scale) : 1;
   const maxOffset = (scale - 1) / 2;

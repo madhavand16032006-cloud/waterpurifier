@@ -5,7 +5,8 @@ export interface MobileRazorpayOrderResult {
   amountPaise: number;
   currency: string;
   keyId: string;
-  mode: 'razorpay_live_test' | 'sandbox_test';
+  keyType?: 'live' | 'test';
+  mode: 'razorpay_checkout' | 'razorpay_live_test' | 'sandbox_test';
 }
 
 async function postPaymentApi<T>(path: string, body: Record<string, unknown>): Promise<T> {
@@ -14,7 +15,9 @@ async function postPaymentApi<T>(path: string, body: Record<string, unknown>): P
   if (!user.emailVerified) {
     await user.reload().catch(() => undefined);
   }
-  const idToken = await user.getIdToken(true);
+  const latestUser = auth.currentUser;
+  if (!latestUser) throw new Error('Please sign in from the Account tab first.');
+  const idToken = await latestUser.getIdToken(true);
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
@@ -64,34 +67,6 @@ export async function createMobileRazorpayOrder(
     amountInr,
     receiptId,
   });
-}
-
-export async function authorizeMobileSandboxPayment(
-  razorpayOrderId: string,
-  outcome: 'success' | 'failure' = 'success'
-): Promise<{
-  authorized: boolean;
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-}> {
-  const data = await postPaymentApi<{
-    authorized?: boolean;
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
-    error?: string;
-  }>('/api/payments/sandbox-authorize', { razorpayOrderId, outcome });
-
-  if (!data.authorized) {
-    throw new Error(data.error || 'Sandbox payment declined');
-  }
-  return {
-    authorized: true,
-    razorpay_order_id: data.razorpay_order_id,
-    razorpay_payment_id: data.razorpay_payment_id,
-    razorpay_signature: data.razorpay_signature,
-  };
 }
 
 export async function verifyMobileRazorpayPayment(payload: {

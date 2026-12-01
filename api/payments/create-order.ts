@@ -1,7 +1,5 @@
-import crypto from 'node:crypto';
 import {
   applyCors,
-  getRazorpayKeyId,
   verifyFirebaseCaller,
   type ApiRequest,
   type ApiResponse,
@@ -36,49 +34,48 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const amountPaise = Math.round(amountInr * 100);
   const liveKeyId = process.env.RAZORPAY_KEY_ID?.trim();
   const liveSecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
-  if (liveKeyId && liveSecret) {
-    const credentials = Buffer.from(`${liveKeyId}:${liveSecret}`).toString('base64');
-    const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${credentials}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        amount: amountPaise,
-        currency: 'INR',
-        receipt: receiptId,
-        notes: { uid: caller.uid, mode: 'test' },
-      }),
-    });
-
-    if (!rzpRes.ok) {
-      const errText = await rzpRes.text();
-      res.status(502).json({ error: `Razorpay order creation failed: ${errText}` });
-      return;
-    }
-
-    const rzpOrder = (await rzpRes.json()) as { id: string; amount: number; currency: string };
-    res.status(200).json({
-      razorpayOrderId: rzpOrder.id,
-      amountPaise: rzpOrder.amount,
-      currency: rzpOrder.currency,
-      keyId: liveKeyId,
-      mode: 'razorpay_live_test',
+  if (!liveKeyId || !liveSecret) {
+    res.status(503).json({
+      error:
+        'Razorpay keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on Vercel yet. Add them in Vercel Project Settings -> Environment Variables and redeploy.',
     });
     return;
   }
 
-  const sandboxOrderId = `order_test_${crypto.randomBytes(8).toString('hex')}`;
+  const amountPaise = Math.round(amountInr * 100);
+  const keyType = liveKeyId.startsWith('rzp_live_') ? 'live' : 'test';
+  const credentials = Buffer.from(`${liveKeyId}:${liveSecret}`).toString('base64');
+
+  const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${credentials}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      amount: amountPaise,
+      currency: 'INR',
+      receipt: receiptId,
+      notes: { uid: caller.uid, keyType },
+    }),
+  });
+
+  if (!rzpRes.ok) {
+    const errText = await rzpRes.text();
+    res.status(502).json({ error: `Razorpay order creation failed: ${errText}` });
+    return;
+  }
+
+  const rzpOrder = (await rzpRes.json()) as { id: string; amount: number; currency: string };
   res.status(200).json({
-    razorpayOrderId: sandboxOrderId,
-    amountPaise,
-    currency: 'INR',
-    keyId: getRazorpayKeyId(),
-    mode: 'sandbox_test',
+    razorpayOrderId: rzpOrder.id,
+    amountPaise: rzpOrder.amount,
+    currency: rzpOrder.currency,
+    keyId: liveKeyId,
+    keyType,
+    mode: 'razorpay_checkout',
   });
 }

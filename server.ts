@@ -97,7 +97,9 @@ async function verifyFirebaseCaller(req: AuthenticatedRequest, res: Response, ne
 }
 
 app.get('/api/health', (_req: Request, res: Response) => {
-  const hasLiveTestKeys = Boolean(process.env.RAZORPAY_KEY_ID?.trim() && process.env.RAZORPAY_KEY_SECRET?.trim());
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+  const secret = process.env.RAZORPAY_KEY_SECRET?.trim() || '';
+  const hasKeys = Boolean(keyId && secret);
   const cloudinaryConfigured = Boolean(
     process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
       process.env.CLOUDINARY_API_KEY?.trim() &&
@@ -107,7 +109,12 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',
     service: 'AquaPure Commerce API',
-    razorpayMode: hasLiveTestKeys ? 'razorpay_test_api' : 'razorpay_test_sandbox',
+    razorpayConfigured: hasKeys,
+    razorpayMode: !hasKeys
+      ? 'not_configured'
+      : keyId.startsWith('rzp_live_')
+      ? 'razorpay_live'
+      : 'razorpay_test_api',
     cloudinaryConfigured,
   });
 });
@@ -141,69 +148,57 @@ app.post('/api/payments/create-order', verifyFirebaseCaller, async (req: Authent
       return;
     }
 
-    const amountPaise = Math.round(amountInr * 100);
     const liveKeyId = process.env.RAZORPAY_KEY_ID?.trim();
     const liveSecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
-    if (liveKeyId && liveSecret) {
-      const credentials = Buffer.from(`${liveKeyId}:${liveSecret}`).toString('base64');
-      const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${credentials}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          amount: amountPaise,
-          currency: 'INR',
-          receipt: receiptId,
-          notes: { uid: req.caller!.uid, mode: 'test' },
-        }),
-      });
-
-      if (!rzpRes.ok) {
-        const errText = await rzpRes.text();
-        res.status(502).json({ error: `Razorpay order creation failed: ${errText}` });
-        return;
-      }
-
-      const rzpOrder = (await rzpRes.json()) as { id: string; amount: number; currency: string };
-      pendingOrders.set(rzpOrder.id, {
-        razorpayOrderId: rzpOrder.id,
-        amountPaise: rzpOrder.amount,
-        currency: rzpOrder.currency,
-        uid: req.caller!.uid,
-        mode: 'razorpay_live_test',
-        createdAt: Date.now(),
-      });
-
-      res.json({
-        razorpayOrderId: rzpOrder.id,
-        amountPaise: rzpOrder.amount,
-        currency: rzpOrder.currency,
-        keyId: liveKeyId,
-        mode: 'razorpay_live_test',
+    if (!liveKeyId || !liveSecret) {
+      res.status(503).json({
+        error:
+          'Razorpay keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.',
       });
       return;
     }
 
-    // Server-tracked Razorpay Test Mode sandbox order
-    const sandboxOrderId = `order_test_${crypto.randomBytes(8).toString('hex')}`;
-    pendingOrders.set(sandboxOrderId, {
-      razorpayOrderId: sandboxOrderId,
-      amountPaise,
-      currency: 'INR',
+    const amountPaise = Math.round(amountInr * 100);
+    const keyType = liveKeyId.startsWith('rzp_live_') ? 'live' : 'test';
+    const credentials = Buffer.from(`${liveKeyId}:${liveSecret}`).toString('base64');
+    const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${credentials}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amountPaise,
+        currency: 'INR',
+        receipt: receiptId,
+        notes: { uid: req.caller!.uid, keyType },
+      }),
+    });
+
+    if (!rzpRes.ok) {
+      const errText = await rzpRes.text();
+      res.status(502).json({ error: `Razorpay order creation failed: ${errText}` });
+      return;
+    }
+
+    const rzpOrder = (await rzpRes.json()) as { id: string; amount: number; currency: string };
+    pendingOrders.set(rzpOrder.id, {
+      razorpayOrderId: rzpOrder.id,
+      amountPaise: rzpOrder.amount,
+      currency: rzpOrder.currency,
       uid: req.caller!.uid,
-      mode: 'sandbox_test',
+      mode: 'razorpay_live_test',
       createdAt: Date.now(),
     });
 
     res.json({
-      razorpayOrderId: sandboxOrderId,
-      amountPaise,
-      currency: 'INR',
-      keyId: getRazorpayKeyId(),
-      mode: 'sandbox_test',
+      razorpayOrderId: rzpOrder.id,
+      amountPaise: rzpOrder.amount,
+      currency: rzpOrder.currency,
+      keyId: liveKeyId,
+      keyType,
+      mode: 'razorpay_checkout',
     });
   } catch (err) {
     console.error('Create order error:', err);
@@ -351,6 +346,19 @@ app.post('/api/media/signature', verifyFirebaseCaller, (req: AuthenticatedReques
     timestamp,
     signature,
   });
+});
+
+app.all('/api/*', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API route not found or method not allowed' });
+});
+
+app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+  if (req.path.startsWith('/api/')) {
+    console.error('Unhandled API error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+    return;
+  }
+  next(err);
 });
 
 async function startServer() {

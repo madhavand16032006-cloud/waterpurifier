@@ -2,11 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { createOrderInFirestore, makeId, updateUserAddresses } from '../services/firestoreService';
-import type { VerifiedPaymentResult } from '../services/paymentService';
+import { launchRazorpayWebCheckout, type VerifiedPaymentResult } from '../services/paymentService';
 import type { Order, PaymentMethod, SavedAddress } from '../types';
 import { resolveProductPresentation } from '../utils/productVisuals';
 import { OpenStreetMapPicker } from './OpenStreetMapPicker';
-import { RazorpayTestModal } from './RazorpayTestModal';
 
 interface CartDrawerProps {
   open: boolean;
@@ -46,7 +45,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [appliedCouponCode, setAppliedCouponCode] = useState('');
   const [selectedAddressId, setSelectedAddressId] = useState<string>(savedAddresses[0]?.id || 'new');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('razorpay');
-  const [razorpayOpen, setRazorpayOpen] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [confirmedOrderNumber, setConfirmedOrderNumber] = useState('');
   const [pendingShippingAddress, setPendingShippingAddress] = useState<SavedAddress | null>(null);
@@ -250,7 +248,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             ? 'Payment verification failed or declined'
             : method === 'cod'
             ? 'Order placed with Cash on Delivery'
-            : 'Payment verified via Razorpay Test Mode',
+            : 'Payment verified via Razorpay',
       });
 
       if (paymentStatus !== 'failed') {
@@ -291,7 +289,29 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     if (paymentMethod === 'cod') {
       await finalizeOrder('cod', 'pending', undefined, undefined, addr);
     } else {
-      setRazorpayOpen(true);
+      setPlacingOrder(true);
+      try {
+        await launchRazorpayWebCheckout({
+          amountInr: totalAmount,
+          receiptId: `rcpt_${Date.now()}`,
+          customerName: addr.recipientName || userProfile?.displayName || 'AquaPure Customer',
+          customerEmail: firebaseUser.email || '',
+          customerPhone: addr.phone || '',
+          onSuccess: async (verified) => {
+            await finalizeOrder('razorpay', 'paid', verified, undefined, addr);
+          },
+          onFailure: async (reason, failedOrderId) => {
+            showToast(reason, 'error');
+            await finalizeOrder('razorpay', 'failed', undefined, failedOrderId, addr);
+          },
+          onDismiss: () => {
+            setPlacingOrder(false);
+          },
+        });
+      } catch (err) {
+        setPlacingOrder(false);
+        showToast(err instanceof Error ? err.message : 'Unable to launch Razorpay Checkout', 'error');
+      }
     }
   };
 
@@ -592,9 +612,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     className="mt-1"
                   />
                   <div>
-                    <p className="text-sm font-medium text-slate-900">Razorpay Online (Test Mode)</p>
+                    <p className="text-sm font-medium text-slate-900">Razorpay Online (UPI, Cards &amp; NetBanking)</p>
                     <p className="text-xs text-slate-500">
-                      UPI, Cards, NetBanking with server-side HMAC signature verification.
+                      Instant redirect to Razorpay Checkout with server-side HMAC verification.
                     </p>
                   </div>
                 </label>
@@ -677,9 +697,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   className="flex-1 py-3 bg-[#0A1D37] text-white text-sm font-semibold rounded-xl hover:bg-[#132B4D] disabled:opacity-60 transition-colors"
                 >
                   {placingOrder
-                    ? 'Saving Order...'
+                    ? 'Opening Razorpay...'
                     : paymentMethod === 'razorpay'
-                    ? 'Pay with Razorpay Test Mode'
+                    ? `Pay ₹${totalAmount.toLocaleString('en-IN')} via Razorpay`
                     : 'Place COD Order'}
                 </button>
               </div>
@@ -687,23 +707,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           </div>
         )}
       </div>
-
-      <RazorpayTestModal
-        open={razorpayOpen}
-        amountInr={totalAmount}
-        receiptId={`rcpt_${Date.now()}`}
-        customerName={recipientName || userProfile?.displayName || 'AquaPure Customer'}
-        customerEmail={firebaseUser?.email || ''}
-        onClose={() => setRazorpayOpen(false)}
-        onSuccess={async (verified) => {
-          setRazorpayOpen(false);
-          await finalizeOrder('razorpay', 'paid', verified);
-        }}
-        onFailure={async (_reason, failedOrderId) => {
-          setRazorpayOpen(false);
-          await finalizeOrder('razorpay', 'failed', undefined, failedOrderId);
-        }}
-      />
     </div>
   );
 };

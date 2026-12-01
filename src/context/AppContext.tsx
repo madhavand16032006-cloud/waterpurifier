@@ -171,7 +171,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [dealerAccount, setDealerAccount] = useState<DealerAccount | null>(null);
-  const [portal, setPortal] = useState<WorkspacePortal>('customer');
+  const [portal, setPortalState] = useState<WorkspacePortal>(() => {
+    if (typeof window === 'undefined') return 'customer';
+    const path = window.location.pathname.toLowerCase();
+    const hash = window.location.hash.toLowerCase();
+    const q = new URLSearchParams(window.location.search).get('portal');
+    if (path.startsWith('/admin') || hash === '#admin' || q === 'admin') return 'admin';
+    if (path.startsWith('/dealer') || hash === '#dealer' || q === 'dealer') return 'dealer';
+    return 'customer';
+  });
+
+  const setPortal = useCallback((nextPortal: WorkspacePortal) => {
+    setPortalState(nextPortal);
+    if (typeof window !== 'undefined') {
+      const targetPath = nextPortal === 'admin' ? '/admin' : nextPortal === 'dealer' ? '/dealer' : '/';
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(null, '', targetPath);
+      }
+    }
+  }, []);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'customer' | 'dealer'>('customer');
 

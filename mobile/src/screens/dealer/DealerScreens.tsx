@@ -16,7 +16,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { Briefcase, Minus, PackageCheck, Plus, Search, ShoppingBag, Trash2 } from 'lucide-react-native';
+import { Briefcase, Eye, EyeOff, Minus, PackageCheck, Plus, Search, ShoppingBag, Trash2 } from 'lucide-react-native';
 import { ProductVisualFrame, ScreenContainer } from '../../components/MobileUI';
 import {
   RazorpayCheckoutModal,
@@ -57,6 +57,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [contactName, setContactName] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
 
@@ -222,10 +223,10 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
 
   if (!firebaseUser) {
     return (
-      <ScreenContainer backgroundColor={colors.card}>
+      <ScreenContainer backgroundColor={colors.card} avoidKeyboard>
         <View style={{ padding: SPACING.md, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>Dealer B2B Login</Text>
-          <Pressable onPress={onBackToCustomer}>
+          <Pressable onPress={onBackToCustomer} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
             <Text style={{ color: colors.aqua, fontWeight: '700' }}>Customer App</Text>
           </Pressable>
         </View>
@@ -240,7 +241,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                 <Pressable
                   key={m}
                   onPress={() => setAuthMode(m)}
-                  style={{ flex: 1, paddingVertical: 9, borderRadius: 8, backgroundColor: authMode === m ? colors.aqua : colors.surfaceAlt, alignItems: 'center' }}
+                  style={{ flex: 1, paddingVertical: 10, borderRadius: 9, backgroundColor: authMode === m ? colors.aqua : colors.surfaceAlt, alignItems: 'center' }}
                 >
                   <Text style={{ fontWeight: '700', color: authMode === m ? '#FFFFFF' : colors.textSecondary }}>
                     {m === 'login' ? 'Dealer Sign In' : 'Dealer Sign Up'}
@@ -254,7 +255,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                 onChangeText={setContactName}
                 placeholder="Authorized Representative Name"
                 placeholderTextColor={colors.textMuted}
-                style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, color: colors.textPrimary }}
+                style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
               />
             )}
             <TextInput
@@ -263,22 +264,38 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
               placeholder="Dealer Email"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
-              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, color: colors.textPrimary }}
+              keyboardType="email-address"
+              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
             />
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Password"
-              placeholderTextColor={colors.textMuted}
-              secureTextEntry
-              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, color: colors.textPrimary }}
-            />
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: colors.surfaceAlt,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 9,
+                paddingRight: 8,
+              }}
+            >
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Password"
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry={!showPassword}
+                style={{ flex: 1, padding: 11, color: colors.textPrimary }}
+              />
+              <Pressable onPress={() => setShowPassword((s) => !s)} style={{ padding: 8 }}>
+                {showPassword ? <EyeOff color={colors.textMuted} size={18} /> : <Eye color={colors.textMuted} size={18} />}
+              </Pressable>
+            </View>
             <Pressable
               disabled={authBusy}
               onPress={handleDealerAuth}
-              style={{ backgroundColor: colors.aqua, paddingVertical: 13, borderRadius: 10, alignItems: 'center' }}
+              style={{ backgroundColor: colors.aqua, paddingVertical: 14, borderRadius: 10, alignItems: 'center' }}
             >
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>
                 {authBusy ? 'Signing In...' : authMode === 'login' ? 'Sign In to Dealer Portal' : 'Register Dealer Account'}
               </Text>
             </Pressable>
@@ -308,50 +325,92 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
 
   if (!dealerProfile) {
     return (
-      <ScreenContainer backgroundColor={colors.card}>
+      <ScreenContainer backgroundColor={colors.card} avoidKeyboard>
         <View style={{ padding: SPACING.md, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>Apply as Authorized Dealer</Text>
-          <Pressable onPress={onBackToCustomer}>
+          <Pressable onPress={onBackToCustomer} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
             <Text style={{ color: colors.aqua, fontWeight: '700' }}>Customer App</Text>
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 10 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 10, paddingBottom: 28 }}>
           {!firebaseUser.emailVerified && (
             <View style={{ backgroundColor: colors.warningSoft, padding: 12, borderRadius: 10, gap: 8 }}>
               <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 13 }}>
                 Verify your email ({firebaseUser.email}) before submitting dealer KYC.
               </Text>
-              <Pressable onPress={() => refreshAuthUser()} style={{ backgroundColor: colors.card, padding: 8, borderRadius: 6, alignSelf: 'flex-start' }}>
+              <Pressable onPress={() => refreshAuthUser()} style={{ backgroundColor: colors.card, padding: 9, borderRadius: 7, alignSelf: 'flex-start' }}>
                 <Text style={{ color: colors.aqua, fontWeight: '700', fontSize: 12 }}>Refresh Email Status</Text>
               </Pressable>
             </View>
           )}
           <View style={{ backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10 }}>
-            {[
-              { val: businessName, set: setBusinessName, ph: 'Registered Business / Firm Name' },
-              { val: gstNumber, set: setGstNumber, ph: 'GSTIN Number (e.g. 29ABCDE1234F1Z5)' },
-              { val: contactPerson, set: setContactPerson, ph: 'Contact Person Name' },
-              { val: phone, set: setPhone, ph: 'Business Phone' },
-              { val: businessAddress, set: setBusinessAddress, ph: 'Warehouse / Shop Address' },
-              { val: city, set: setCity, ph: 'City' },
-              { val: stateName, set: setStateName, ph: 'State' },
-              { val: postalCode, set: setPostalCode, ph: 'Pincode' },
-            ].map((f, idx) => (
+            <TextInput
+              value={businessName}
+              onChangeText={setBusinessName}
+              placeholder="Registered Business / Firm Name"
+              placeholderTextColor={colors.textMuted}
+              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
+            />
+            <TextInput
+              value={gstNumber}
+              onChangeText={setGstNumber}
+              placeholder="GSTIN Number (e.g. 29ABCDE1234F1Z5)"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="characters"
+              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
+            />
+            <TextInput
+              value={contactPerson}
+              onChangeText={setContactPerson}
+              placeholder="Contact Person Name"
+              placeholderTextColor={colors.textMuted}
+              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
+            />
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="Business Phone"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="phone-pad"
+              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
+            />
+            <TextInput
+              value={businessAddress}
+              onChangeText={setBusinessAddress}
+              placeholder="Warehouse / Shop Address"
+              placeholderTextColor={colors.textMuted}
+              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
               <TextInput
-                key={idx}
-                value={f.val}
-                onChangeText={f.set}
-                placeholder={f.ph}
+                value={city}
+                onChangeText={setCity}
+                placeholder="City"
                 placeholderTextColor={colors.textMuted}
-                style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, color: colors.textPrimary }}
+                style={{ flex: 1, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
               />
-            ))}
+              <TextInput
+                value={stateName}
+                onChangeText={setStateName}
+                placeholder="State"
+                placeholderTextColor={colors.textMuted}
+                style={{ flex: 1, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
+              />
+            </View>
+            <TextInput
+              value={postalCode}
+              onChangeText={setPostalCode}
+              placeholder="Pincode"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 11, color: colors.textPrimary }}
+            />
             <Pressable
               disabled={applying}
               onPress={handleApplyDealer}
               style={{ backgroundColor: colors.aqua, paddingVertical: 14, borderRadius: 10, alignItems: 'center' }}
             >
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>
                 {applying ? 'Submitting...' : 'Submit Dealer Application'}
               </Text>
             </Pressable>
@@ -380,7 +439,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
   }
 
   return (
-    <ScreenContainer backgroundColor={colors.card}>
+    <ScreenContainer backgroundColor={colors.card} avoidKeyboard>
       <View style={{ padding: SPACING.md, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, gap: 10 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View>
@@ -491,31 +550,40 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
           ) : (
             <>
               {dealerCart.map((c) => (
-                <View key={c.product.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
-                  <ProductVisualFrame
-                    product={c.product}
-                    width={54}
-                    height={54}
-                    borderRadius={8}
-                    darkMode={darkMode}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={{ fontWeight: '700', color: colors.textPrimary }}>{c.product.name}</Text>
-                    <Text style={{ fontSize: 12, color: colors.aqua, fontWeight: '700' }}>
-                      ₹{c.product.wholesalePrice.toLocaleString('en-IN')} × {c.quantity} (MOQ {c.product.minBulkQty})
-                    </Text>
+                <View key={c.product.id} style={{ padding: 12, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <ProductVisualFrame
+                      product={c.product}
+                      width={58}
+                      height={58}
+                      borderRadius={8}
+                      darkMode={darkMode}
+                    />
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text numberOfLines={2} style={{ fontWeight: '700', color: colors.textPrimary, fontSize: 14 }}>{c.product.name}</Text>
+                      <Text style={{ fontSize: 12, color: colors.aqua, fontWeight: '700' }}>
+                        ₹{c.product.wholesalePrice.toLocaleString('en-IN')} × {c.quantity} (MOQ {c.product.minBulkQty})
+                      </Text>
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Pressable onPress={() => updateDealerCartQty(c.product.id, c.quantity - 1)} style={{ padding: 6, backgroundColor: colors.surfaceAlt, borderRadius: 6 }}>
-                      <Minus color={colors.textPrimary} size={14} />
-                    </Pressable>
-                    <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{c.quantity}</Text>
-                    <Pressable onPress={() => updateDealerCartQty(c.product.id, c.quantity + 1)} style={{ padding: 6, backgroundColor: colors.surfaceAlt, borderRadius: 6 }}>
-                      <Plus color={colors.textPrimary} size={14} />
-                    </Pressable>
-                    <Pressable onPress={() => updateDealerCartQty(c.product.id, 0)} style={{ padding: 6 }}>
-                      <Trash2 color={colors.danger} size={16} />
-                    </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, borderTopWidth: 1, borderColor: colors.border }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Pressable onPress={() => updateDealerCartQty(c.product.id, c.quantity - 1)} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt, borderRadius: 8, borderWidth: 1, borderColor: colors.border }}>
+                        <Minus color={colors.textPrimary} size={16} />
+                      </Pressable>
+                      <Text style={{ fontWeight: '800', color: colors.textPrimary, fontSize: 15 }}>{c.quantity}</Text>
+                      <Pressable onPress={() => updateDealerCartQty(c.product.id, c.quantity + 1)} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt, borderRadius: 8, borderWidth: 1, borderColor: colors.border }}>
+                        <Plus color={colors.textPrimary} size={16} />
+                      </Pressable>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Text style={{ fontWeight: '800', color: colors.navy, fontSize: 15 }}>
+                        ₹{(c.product.wholesalePrice * c.quantity).toLocaleString('en-IN')}
+                      </Text>
+                      <Pressable onPress={() => updateDealerCartQty(c.product.id, 0)} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerSoft, borderRadius: 8 }}>
+                        <Trash2 color={colors.danger} size={16} />
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
               ))}
@@ -529,7 +597,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                     placeholder="DEALERBULK15"
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="characters"
-                    style={{ flex: 1, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 9, color: colors.textPrimary }}
+                    style={{ flex: 1, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 9, padding: 10, color: colors.textPrimary }}
                   />
                   <Pressable
                     onPress={() => {
@@ -541,7 +609,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                         Alert.alert('Coupon Requirements', 'DEALERBULK15 requires Rs 50,000+ wholesale subtotal.');
                       }
                     }}
-                    style={{ backgroundColor: colors.navy, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 8 }}
+                    style={{ backgroundColor: colors.navy, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 9 }}
                   >
                     <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Apply</Text>
                   </Pressable>
@@ -554,16 +622,17 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                       onPress={() => setPaymentMethod(m)}
                       style={{
                         flex: 1,
-                        paddingVertical: 10,
-                        borderRadius: 8,
-                        borderWidth: 1,
+                        paddingVertical: 11,
+                        paddingHorizontal: 8,
+                        borderRadius: 9,
+                        borderWidth: 1.5,
                         borderColor: paymentMethod === m ? colors.aqua : colors.border,
                         backgroundColor: paymentMethod === m ? colors.aquaSoft : colors.surfaceAlt,
                         alignItems: 'center',
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: paymentMethod === m ? colors.aqua : colors.textSecondary }}>
-                        {m === 'razorpay' ? 'Razorpay Test B2B' : 'Credit / Dispatch COD'}
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: paymentMethod === m ? colors.aqua : colors.textSecondary, textAlign: 'center' }}>
+                        {m === 'razorpay' ? 'Razorpay B2B (UPI / Cards)' : 'Credit / Dispatch COD'}
                       </Text>
                     </Pressable>
                   ))}
@@ -576,9 +645,9 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                 <Pressable
                   disabled={submittingOrder}
                   onPress={handleBulkCheckout}
-                  style={{ backgroundColor: colors.aqua, paddingVertical: 14, borderRadius: 10, alignItems: 'center' }}
+                  style={{ backgroundColor: colors.aqua, paddingVertical: 15, borderRadius: 10, alignItems: 'center' }}
                 >
-                  <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+                  <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 15 }}>
                     {submittingOrder ? 'Placing Bulk Order...' : 'Submit Wholesale Bulk Order'}
                   </Text>
                 </Pressable>
@@ -614,7 +683,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
 
       <RazorpayCheckoutModal
         session={razorpayModal}
-        title="Razorpay B2B Test Mode"
+        title="Razorpay B2B Checkout"
         customerName={dealerProfile?.businessName || 'Authorized Dealer'}
         customerEmail={firebaseUser?.email || ''}
         customerPhone={dealerProfile?.phone || ''}

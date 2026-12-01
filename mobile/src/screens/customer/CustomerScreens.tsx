@@ -36,12 +36,15 @@ import {
   Briefcase,
   CheckCircle2,
   Droplets,
+  Eye,
+  EyeOff,
   Gift,
   MapPin,
   Minus,
   Moon,
   Plus,
   Search,
+  Shield,
   ShieldCheck,
   ShoppingCart,
   Star,
@@ -71,9 +74,11 @@ import { SPACING } from '../../theme/tokens';
 export type { MobileProduct };
 
 export const OnboardingScreen: React.FC<{
+  isAdmin?: boolean;
   onContinueCustomer: () => void;
   onContinueDealer: () => void;
-}> = ({ onContinueCustomer, onContinueDealer }) => (
+  onContinueAdmin?: () => void;
+}> = ({ isAdmin = false, onContinueCustomer, onContinueDealer, onContinueAdmin }) => (
   <ScreenContainer backgroundColor="#0B1F3A" style={onboardingStyles.container}>
     <View style={onboardingStyles.body}>
       <View style={onboardingStyles.badge}>
@@ -84,7 +89,7 @@ export const OnboardingScreen: React.FC<{
         Precision Water Purification for Homes & Enterprises
       </Text>
       <Text style={onboardingStyles.subtitle}>
-        Explore 52+ RO, UV-C, commercial systems, and OEM cartridges with OpenStreetMap service dispatch, Razorpay checkout, and B2B dealer wholesale pricing.
+        Explore 52+ RO, UV-C, commercial systems, and OEM cartridges with live service dispatch, direct Razorpay checkout, and B2B wholesale pricing.
       </Text>
       <View style={onboardingStyles.actions}>
         <Pressable style={onboardingStyles.primaryBtn} onPress={onContinueCustomer}>
@@ -94,6 +99,12 @@ export const OnboardingScreen: React.FC<{
           <Briefcase color="#38BDF8" size={18} />
           <Text style={onboardingStyles.dealerBtnText}>Dealer Wholesale Login</Text>
         </Pressable>
+        {isAdmin && onContinueAdmin ? (
+          <Pressable style={onboardingStyles.adminBtn} onPress={onContinueAdmin}>
+            <Shield color="#FCD34D" size={18} />
+            <Text style={onboardingStyles.adminBtnText}>Open Admin Console</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   </ScreenContainer>
@@ -104,8 +115,8 @@ const onboardingStyles = StyleSheet.create({
   body: { gap: 18 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   brandMark: { color: '#38BDF8', fontSize: 18, fontWeight: '700' },
-  title: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', lineHeight: 35 },
-  subtitle: { color: '#CBD5E1', fontSize: 15, lineHeight: 22 },
+  title: { color: '#FFFFFF', fontSize: 26, fontWeight: '800', lineHeight: 33 },
+  subtitle: { color: '#CBD5E1', fontSize: 14, lineHeight: 21 },
   actions: { gap: 12, marginTop: 8 },
   primaryBtn: { backgroundColor: '#0284C7', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
   primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
@@ -121,6 +132,18 @@ const onboardingStyles = StyleSheet.create({
     borderRadius: 12,
   },
   dealerBtnText: { color: '#E0F2FE', fontWeight: '600', fontSize: 15 },
+  adminBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  adminBtnText: { color: '#FDE68A', fontWeight: '700', fontSize: 15 },
 });
 
 export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoToCart }) => {
@@ -196,7 +219,10 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
             <Pressable
               onPress={toggleDarkMode}
               style={{
-                padding: 9,
+                width: 42,
+                height: 42,
+                alignItems: 'center',
+                justifyContent: 'center',
                 borderRadius: 10,
                 backgroundColor: colors.surfaceAlt,
                 borderWidth: 1,
@@ -211,14 +237,14 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 6,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
+                height: 42,
+                paddingHorizontal: 14,
                 borderRadius: 10,
                 backgroundColor: colors.aquaSoft,
               }}
             >
               <ShoppingCart color={colors.aqua} size={18} />
-              <Text style={{ fontWeight: '700', color: colors.aqua, fontSize: 13 }}>{cartCount}</Text>
+              <Text style={{ fontWeight: '700', color: colors.aqua, fontSize: 14 }}>{cartCount}</Text>
             </Pressable>
           </View>
         </View>
@@ -231,8 +257,8 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
             backgroundColor: colors.surfaceAlt,
             borderWidth: 1,
             borderColor: colors.border,
-            borderRadius: 10,
-            paddingHorizontal: 10,
+            borderRadius: 11,
+            paddingHorizontal: 12,
           }}
         >
           <Search color={colors.textMuted} size={17} />
@@ -241,16 +267,16 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
             onChangeText={setSearch}
             placeholder="Search RO, UV-C, dispensers, SKUs..."
             placeholderTextColor={colors.textMuted}
-            style={{ flex: 1, paddingVertical: 9, fontSize: 14, color: colors.textPrimary }}
+            style={{ flex: 1, paddingVertical: 10, fontSize: 14, color: colors.textPrimary }}
           />
           {search.length > 0 && (
-            <Pressable onPress={() => setSearch('')}>
+            <Pressable onPress={() => setSearch('')} style={{ padding: 6 }}>
               <X color={colors.textMuted} size={17} />
             </Pressable>
           )}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
           {MOBILE_CATEGORIES.map((cat) => {
             const active = selectedCategory === cat.id;
             return (
@@ -258,9 +284,9 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                 key={cat.id}
                 onPress={() => setSelectedCategory(cat.id)}
                 style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: 8,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 9,
                   backgroundColor: active ? colors.aqua : colors.surfaceAlt,
                   borderWidth: 1,
                   borderColor: active ? colors.aqua : colors.border,
@@ -269,7 +295,7 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                 <Text
                   style={{
                     fontSize: 12,
-                    fontWeight: '600',
+                    fontWeight: '700',
                     color: active ? '#FFFFFF' : colors.textSecondary,
                   }}
                 >
@@ -358,24 +384,31 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                       {item.warrantyMonths} mo warranty
                     </Text>
 
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
                       <Text style={{ fontSize: 16, fontWeight: '800', color: colors.navy }}>
                         ₹{item.retailPrice.toLocaleString('en-IN')}
                       </Text>
-                      <Pressable
-                        onPress={() => {
-                          addToCustomerCart(item, 1);
-                          showAddedToast(`Added ${item.sku} to cart`);
-                        }}
-                        style={{
-                          backgroundColor: colors.aqua,
-                          paddingHorizontal: 13,
-                          paddingVertical: 7,
-                          borderRadius: 8,
-                        }}
-                      >
-                        <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>+ Add</Text>
-                      </Pressable>
+                      {(() => {
+                        const inCartQty = customerCart.find((c) => c.product.id === item.id)?.quantity || 0;
+                        return (
+                          <Pressable
+                            onPress={() => {
+                              addToCustomerCart(item, 1);
+                              showAddedToast(`Added ${item.sku} to cart`);
+                            }}
+                            style={{
+                              backgroundColor: inCartQty > 0 ? colors.navy : colors.aqua,
+                              paddingHorizontal: 14,
+                              paddingVertical: 9,
+                              borderRadius: 9,
+                            }}
+                          >
+                            <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                              {inCartQty > 0 ? `In Cart (${inCartQty}) +1` : '+ Add'}
+                            </Text>
+                          </Pressable>
+                        );
+                      })()}
                     </View>
                   </View>
                 </Pressable>
@@ -792,7 +825,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
   };
 
   return (
-    <ScreenContainer backgroundColor={colors.card} forTab>
+    <ScreenContainer backgroundColor={colors.card} forTab avoidKeyboard>
       <View
         style={{
           backgroundColor: colors.card,
@@ -811,13 +844,13 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
             <Text style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary }}>Your cart is empty</Text>
             <Pressable
               onPress={onGoStore}
-              style={{ backgroundColor: colors.aqua, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 }}
+              style={{ backgroundColor: colors.aqua, paddingHorizontal: 22, paddingVertical: 13, borderRadius: 10 }}
             >
               <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Browse 52+ Products</Text>
             </Pressable>
           </View>
         ) : (
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SPACING.md, gap: 14, paddingBottom: 28 }}>
           {!firebaseUser ? (
             <View style={{ backgroundColor: colors.warningSoft, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.warning }}>
               <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 13 }}>
@@ -836,7 +869,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
                       .then(() => Alert.alert('Verification Sent', `Check ${firebaseUser.email} inbox/spam.`))
                       .catch((e) => Alert.alert('Error', e.message))
                   }
-                  style={{ flex: 1, backgroundColor: colors.card, paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+                  style={{ flex: 1, backgroundColor: colors.card, paddingVertical: 9, borderRadius: 8, alignItems: 'center' }}
                 >
                   <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 12 }}>Resend Link</Text>
                 </Pressable>
@@ -846,16 +879,16 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
                       .then(() => Alert.alert('Status Updated', auth.currentUser?.emailVerified ? 'Email verified! Ready to checkout.' : 'Still awaiting click on verification link.'))
                       .catch((e) => Alert.alert('Error', e instanceof Error ? e.message : 'Unable to refresh'))
                   }
-                  style={{ flex: 1, backgroundColor: colors.aqua, paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+                  style={{ flex: 1, backgroundColor: colors.aqua, paddingVertical: 9, borderRadius: 8, alignItems: 'center' }}
                 >
                   <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>I Verified — Refresh</Text>
                 </Pressable>
               </View>
             </View>
           ) : (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.successSoft, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.successSoft, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
               <CheckCircle2 color={colors.success} size={16} />
-              <Text style={{ color: colors.success, fontWeight: '700', fontSize: 12 }}>
+              <Text numberOfLines={1} style={{ color: colors.success, fontWeight: '700', fontSize: 12, flex: 1 }}>
                 Verified checkout: {firebaseUser.email}
               </Text>
             </View>
@@ -864,48 +897,96 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
             <View
               key={item.product.id}
               style={{
-                flexDirection: 'row',
-                gap: 12,
                 backgroundColor: colors.card,
                 borderWidth: 1,
                 borderColor: colors.border,
                 borderRadius: 12,
                 padding: 12,
-                alignItems: 'center',
+                gap: 10,
               }}
             >
-              <ProductVisualFrame
-                product={item.product}
-                width={60}
-                height={60}
-                borderRadius={8}
-                darkMode={darkMode}
-              />
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text numberOfLines={1} style={{ fontWeight: '700', color: colors.textPrimary, fontSize: 14 }}>
-                  {item.product.name}
-                </Text>
-                <Text style={{ color: colors.navy, fontWeight: '700', fontSize: 13 }}>
-                  ₹{(item.product.retailPrice * item.quantity).toLocaleString('en-IN')}
-                </Text>
+              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                <ProductVisualFrame
+                  product={item.product}
+                  width={64}
+                  height={64}
+                  borderRadius={9}
+                  darkMode={darkMode}
+                />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text numberOfLines={2} style={{ fontWeight: '700', color: colors.textPrimary, fontSize: 14, lineHeight: 19 }}>
+                    {item.product.name}
+                  </Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                    ₹{item.product.retailPrice.toLocaleString('en-IN')} each
+                  </Text>
+                </View>
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Pressable
-                  onPress={() => updateCustomerCartQty(item.product.id, item.quantity - 1)}
-                  style={{ padding: 6, backgroundColor: colors.surfaceAlt, borderRadius: 6 }}
-                >
-                  <Minus color={colors.textPrimary} size={14} />
-                </Pressable>
-                <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{item.quantity}</Text>
-                <Pressable
-                  onPress={() => updateCustomerCartQty(item.product.id, item.quantity + 1)}
-                  style={{ padding: 6, backgroundColor: colors.surfaceAlt, borderRadius: 6 }}
-                >
-                  <Plus color={colors.textPrimary} size={14} />
-                </Pressable>
-                <Pressable onPress={() => updateCustomerCartQty(item.product.id, 0)} style={{ padding: 6 }}>
-                  <Trash2 color={colors.danger} size={16} />
-                </Pressable>
+
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingTop: 8,
+                  borderTopWidth: 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Pressable
+                    onPress={() => updateCustomerCartQty(item.product.id, item.quantity - 1)}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: colors.surfaceAlt,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <Minus color={colors.textPrimary} size={16} />
+                  </Pressable>
+                  <Text style={{ fontWeight: '800', color: colors.textPrimary, fontSize: 15, minWidth: 20, textAlign: 'center' }}>
+                    {item.quantity}
+                  </Text>
+                  <Pressable
+                    onPress={() => updateCustomerCartQty(item.product.id, item.quantity + 1)}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: colors.surfaceAlt,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <Plus color={colors.textPrimary} size={16} />
+                  </Pressable>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Text style={{ color: colors.navy, fontWeight: '800', fontSize: 15 }}>
+                    ₹{(item.product.retailPrice * item.quantity).toLocaleString('en-IN')}
+                  </Text>
+                  <Pressable
+                    onPress={() => updateCustomerCartQty(item.product.id, 0)}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: colors.dangerSoft,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Trash2 color={colors.danger} size={16} />
+                  </Pressable>
+                </View>
               </View>
             </View>
           ))}
@@ -934,15 +1015,15 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
                   backgroundColor: colors.surfaceAlt,
                   borderWidth: 1,
                   borderColor: colors.border,
-                  borderRadius: 8,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
+                  borderRadius: 9,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
                   color: colors.textPrimary,
                 }}
               />
               <Pressable
                 onPress={applyCoupon}
-                style={{ backgroundColor: colors.navy, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 8 }}
+                style={{ backgroundColor: colors.navy, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 9 }}
               >
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Apply</Text>
               </Pressable>
@@ -966,31 +1047,104 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
             }}
           >
             <Text style={{ fontWeight: '700', color: colors.textPrimary }}>Delivery Address</Text>
-            {[
-              { val: fullName, set: setFullName, ph: 'Full Name' },
-              { val: phone, set: setPhone, ph: 'Mobile Number (10 digits)' },
-              { val: line1, set: setLine1, ph: 'House / Flat / Street Address' },
-              { val: city, set: setCity, ph: 'City' },
-              { val: stateName, set: setStateName, ph: 'State' },
-              { val: postalCode, set: setPostalCode, ph: 'Pincode' },
-            ].map((f, i) => (
+            <TextInput
+              value={fullName}
+              onChangeText={setFullName}
+              placeholder="Full Name"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                backgroundColor: colors.surfaceAlt,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 9,
+                padding: 11,
+                color: colors.textPrimary,
+                fontSize: 14,
+              }}
+            />
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="Mobile Number (10 digits)"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="phone-pad"
+              maxLength={15}
+              style={{
+                backgroundColor: colors.surfaceAlt,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 9,
+                padding: 11,
+                color: colors.textPrimary,
+                fontSize: 14,
+              }}
+            />
+            <TextInput
+              value={line1}
+              onChangeText={setLine1}
+              placeholder="House / Flat / Street Address"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                backgroundColor: colors.surfaceAlt,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 9,
+                padding: 11,
+                color: colors.textPrimary,
+                fontSize: 14,
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
               <TextInput
-                key={i}
-                value={f.val}
-                onChangeText={f.set}
-                placeholder={f.ph}
+                value={city}
+                onChangeText={setCity}
+                placeholder="City"
                 placeholderTextColor={colors.textMuted}
                 style={{
+                  flex: 1,
                   backgroundColor: colors.surfaceAlt,
                   borderWidth: 1,
                   borderColor: colors.border,
-                  borderRadius: 8,
-                  padding: 10,
+                  borderRadius: 9,
+                  padding: 11,
                   color: colors.textPrimary,
                   fontSize: 14,
                 }}
               />
-            ))}
+              <TextInput
+                value={stateName}
+                onChangeText={setStateName}
+                placeholder="State"
+                placeholderTextColor={colors.textMuted}
+                style={{
+                  flex: 1,
+                  backgroundColor: colors.surfaceAlt,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 9,
+                  padding: 11,
+                  color: colors.textPrimary,
+                  fontSize: 14,
+                }}
+              />
+            </View>
+            <TextInput
+              value={postalCode}
+              onChangeText={setPostalCode}
+              placeholder="Pincode (e.g. 560001)"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              maxLength={10}
+              style={{
+                backgroundColor: colors.surfaceAlt,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 9,
+                padding: 11,
+                color: colors.textPrimary,
+                fontSize: 14,
+              }}
+            />
           </View>
 
           {/* Payment Method & Totals */}
@@ -1007,31 +1161,35 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
             <Text style={{ fontWeight: '700', color: colors.textPrimary }}>Payment Method</Text>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               {[
-                { key: 'razorpay' as const, label: 'Razorpay Test Mode' },
-                { key: 'cod' as const, label: 'Cash on Delivery' },
+                { key: 'razorpay' as const, label: 'Razorpay (UPI / Cards)', sub: 'GPay, PhonePe, Cards' },
+                { key: 'cod' as const, label: 'Cash on Delivery', sub: 'Pay at doorstep' },
               ].map((opt) => (
                 <Pressable
                   key={opt.key}
                   onPress={() => setPaymentMethod(opt.key)}
                   style={{
                     flex: 1,
-                    paddingVertical: 11,
-                    borderRadius: 8,
-                    borderWidth: 1,
+                    paddingVertical: 12,
+                    paddingHorizontal: 8,
+                    borderRadius: 10,
+                    borderWidth: 1.5,
                     borderColor: paymentMethod === opt.key ? colors.aqua : colors.border,
                     backgroundColor: paymentMethod === opt.key ? colors.aquaSoft : colors.surfaceAlt,
                     alignItems: 'center',
+                    gap: 2,
                   }}
                 >
                   <Text
                     style={{
                       fontSize: 12,
                       fontWeight: '700',
-                      color: paymentMethod === opt.key ? colors.aqua : colors.textSecondary,
+                      color: paymentMethod === opt.key ? colors.aqua : colors.textPrimary,
+                      textAlign: 'center',
                     }}
                   >
                     {opt.label}
                   </Text>
+                  <Text style={{ fontSize: 10, color: colors.textMuted, textAlign: 'center' }}>{opt.sub}</Text>
                 </Pressable>
               ))}
             </View>
@@ -1072,16 +1230,16 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
               onPress={handleCheckout}
               style={{
                 backgroundColor: colors.aqua,
-                paddingVertical: 14,
-                borderRadius: 10,
+                paddingVertical: 15,
+                borderRadius: 11,
                 alignItems: 'center',
                 marginTop: 6,
                 opacity: submitting ? 0.6 : 1,
               }}
             >
-              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 15 }}>
                 {submitting
-                  ? 'Processing...'
+                  ? 'Opening Checkout...'
                   : paymentMethod === 'razorpay'
                   ? `Pay ₹${totalAmount.toLocaleString('en-IN')} via Razorpay`
                   : `Place COD Order · ₹${totalAmount.toLocaleString('en-IN')}`}
@@ -1094,7 +1252,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
 
       <RazorpayCheckoutModal
         session={razorpayModal}
-        title="Razorpay Test Mode Gateway"
+        title="Razorpay Secure Checkout"
         customerName={fullName.trim() || userProfile?.displayName || 'AquaPure Customer'}
         customerEmail={firebaseUser?.email || ''}
         customerPhone={phone.trim()}
@@ -1209,7 +1367,7 @@ export const ServiceMapScreen: React.FC = () => {
   `;
 
   return (
-    <ScreenContainer backgroundColor={colors.card} forTab>
+    <ScreenContainer backgroundColor={colors.card} forTab avoidKeyboard>
       <View
         style={{
           backgroundColor: colors.card,
@@ -1227,19 +1385,19 @@ export const ServiceMapScreen: React.FC = () => {
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 4,
+            gap: 5,
             backgroundColor: colors.aquaSoft,
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-            borderRadius: 8,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 9,
           }}
         >
-          <MapPin color={colors.aqua} size={14} />
-          <Text style={{ color: colors.aqua, fontWeight: '700', fontSize: 12 }}>GPS</Text>
+          <MapPin color={colors.aqua} size={15} />
+          <Text style={{ color: colors.aqua, fontWeight: '700', fontSize: 12 }}>Use GPS</Text>
         </Pressable>
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12, paddingBottom: 28 }}>
         <View style={{ height: 200, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }}>
           <WebView
             originWhitelist={['*']}
@@ -1273,31 +1431,35 @@ export const ServiceMapScreen: React.FC = () => {
           }}
         >
           <Text style={{ fontWeight: '700', color: colors.textPrimary }}>Schedule Technician Visit</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {(['installation', 'maintenance', 'repair', 'filter_replacement'] as const).map((t) => (
               <Pressable
                 key={t}
                 onPress={() => setServiceType(t)}
                 style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: 8,
+                  width: '48%',
+                  paddingHorizontal: 10,
+                  paddingVertical: 10,
+                  borderRadius: 9,
                   backgroundColor: serviceType === t ? colors.aqua : colors.surfaceAlt,
+                  borderWidth: 1,
+                  borderColor: serviceType === t ? colors.aqua : colors.border,
+                  alignItems: 'center',
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: '600', color: serviceType === t ? '#FFFFFF' : colors.textSecondary }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: serviceType === t ? '#FFFFFF' : colors.textSecondary }}>
                   {t.replace('_', ' ').toUpperCase()}
                 </Text>
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
 
           {[
-            { val: customerName, set: setCustomerName, ph: 'Customer Name' },
-            { val: phone, set: setPhone, ph: 'Contact Number' },
-            { val: productName, set: setProductName, ph: 'Purifier Model / Product' },
-            { val: preferredDate, set: setPreferredDate, ph: 'Preferred Date (YYYY-MM-DD)' },
-            { val: address, set: setAddress, ph: 'Complete Installation / Service Address' },
+            { val: customerName, set: setCustomerName, ph: 'Customer Name', kb: 'default' as const },
+            { val: phone, set: setPhone, ph: 'Contact Number', kb: 'phone-pad' as const },
+            { val: productName, set: setProductName, ph: 'Purifier Model / Product', kb: 'default' as const },
+            { val: preferredDate, set: setPreferredDate, ph: 'Preferred Date (YYYY-MM-DD)', kb: 'default' as const },
+            { val: address, set: setAddress, ph: 'Complete Installation / Service Address', kb: 'default' as const },
           ].map((f, i) => (
             <TextInput
               key={i}
@@ -1305,13 +1467,15 @@ export const ServiceMapScreen: React.FC = () => {
               onChangeText={f.set}
               placeholder={f.ph}
               placeholderTextColor={colors.textMuted}
+              keyboardType={f.kb}
               style={{
                 backgroundColor: colors.surfaceAlt,
                 borderWidth: 1,
                 borderColor: colors.border,
-                borderRadius: 8,
-                padding: 10,
+                borderRadius: 9,
+                padding: 11,
                 color: colors.textPrimary,
+                fontSize: 14,
               }}
             />
           ))}
@@ -1466,11 +1630,13 @@ export const CustomerOrdersScreen: React.FC = () => {
   );
 };
 
-export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> = ({
-  onSwitchToDealer,
-}) => {
+export const CustomerAccountScreen: React.FC<{
+  onSwitchToDealer: () => void;
+  onSwitchToAdmin: () => void;
+}> = ({ onSwitchToDealer, onSwitchToAdmin }) => {
   const {
     firebaseUser,
+    isAdmin,
     refreshAuthUser,
     darkMode,
     toggleDarkMode,
@@ -1486,6 +1652,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [referralInput, setReferralInput] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -1507,7 +1674,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
         await ensureMobileUserProfile(cred.user, 'customer', name.trim());
         Alert.alert(
           'Account Created',
-          'A verification email was sent. Click the link in your inbox, then tap Refresh Verification below.'
+          'A verification email was sent. Click the link in your inbox, then tap Refresh Status below.'
         );
       }
     } catch (err) {
@@ -1518,7 +1685,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
   };
 
   return (
-    <ScreenContainer backgroundColor={colors.card} forTab>
+    <ScreenContainer backgroundColor={colors.card} forTab avoidKeyboard>
       <View
         style={{
           backgroundColor: colors.card,
@@ -1530,7 +1697,11 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
         <Text style={{ fontSize: 20, fontWeight: '800', color: colors.navy }}>Profile & Preferences</Text>
       </View>
 
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={{ flex: 1, backgroundColor: colors.canvas }}
+        contentContainerStyle={{ padding: SPACING.md, gap: 14, paddingBottom: 28 }}
+      >
         {firebaseUser ? (
           <View
             style={{
@@ -1566,13 +1737,13 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                       .then(() => Alert.alert('Sent', 'Verification email resent.'))
                       .catch((e) => Alert.alert('Error', e.message))
                   }
-                  style={{ flex: 1, backgroundColor: colors.warningSoft, padding: 10, borderRadius: 8, alignItems: 'center' }}
+                  style={{ flex: 1, backgroundColor: colors.warningSoft, padding: 11, borderRadius: 9, alignItems: 'center' }}
                 >
                   <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 12 }}>Resend Email</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => refreshAuthUser()}
-                  style={{ flex: 1, backgroundColor: colors.aquaSoft, padding: 10, borderRadius: 8, alignItems: 'center' }}
+                  style={{ flex: 1, backgroundColor: colors.aquaSoft, padding: 11, borderRadius: 9, alignItems: 'center' }}
                 >
                   <Text style={{ color: colors.aqua, fontWeight: '700', fontSize: 12 }}>Refresh Status</Text>
                 </Pressable>
@@ -1580,7 +1751,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
             )}
             <Pressable
               onPress={() => signOut(auth)}
-              style={{ backgroundColor: colors.dangerSoft, paddingVertical: 11, borderRadius: 10, alignItems: 'center' }}
+              style={{ backgroundColor: colors.dangerSoft, paddingVertical: 12, borderRadius: 10, alignItems: 'center' }}
             >
               <Text style={{ color: colors.danger, fontWeight: '700' }}>Sign Out</Text>
             </Pressable>
@@ -1603,8 +1774,8 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                   onPress={() => setAuthMode(m)}
                   style={{
                     flex: 1,
-                    paddingVertical: 9,
-                    borderRadius: 8,
+                    paddingVertical: 10,
+                    borderRadius: 9,
                     backgroundColor: authMode === m ? colors.aqua : colors.surfaceAlt,
                     alignItems: 'center',
                   }}
@@ -1625,8 +1796,8 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                   backgroundColor: colors.surfaceAlt,
                   borderWidth: 1,
                   borderColor: colors.border,
-                  borderRadius: 8,
-                  padding: 10,
+                  borderRadius: 9,
+                  padding: 11,
                   color: colors.textPrimary,
                 }}
               />
@@ -1642,32 +1813,48 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                 backgroundColor: colors.surfaceAlt,
                 borderWidth: 1,
                 borderColor: colors.border,
-                borderRadius: 8,
-                padding: 10,
+                borderRadius: 9,
+                padding: 11,
                 color: colors.textPrimary,
               }}
             />
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Password (min 6 chars)"
-              placeholderTextColor={colors.textMuted}
-              secureTextEntry
+            <View
               style={{
+                flexDirection: 'row',
+                alignItems: 'center',
                 backgroundColor: colors.surfaceAlt,
                 borderWidth: 1,
                 borderColor: colors.border,
-                borderRadius: 8,
-                padding: 10,
-                color: colors.textPrimary,
+                borderRadius: 9,
+                paddingRight: 8,
               }}
-            />
+            >
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Password (min 6 chars)"
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry={!showPassword}
+                style={{
+                  flex: 1,
+                  padding: 11,
+                  color: colors.textPrimary,
+                }}
+              />
+              <Pressable onPress={() => setShowPassword((s) => !s)} style={{ padding: 8 }}>
+                {showPassword ? (
+                  <EyeOff color={colors.textMuted} size={18} />
+                ) : (
+                  <Eye color={colors.textMuted} size={18} />
+                )}
+              </Pressable>
+            </View>
             <Pressable
               disabled={busy}
               onPress={handleAuth}
-              style={{ backgroundColor: colors.aqua, paddingVertical: 13, borderRadius: 10, alignItems: 'center' }}
+              style={{ backgroundColor: colors.aqua, paddingVertical: 14, borderRadius: 10, alignItems: 'center' }}
             >
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>
                 {busy ? 'Please wait...' : authMode === 'login' ? 'Sign In' : 'Sign Up & Verify Email'}
               </Text>
             </Pressable>
@@ -1689,15 +1876,66 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                 }}
                 style={{ alignItems: 'center', paddingVertical: 6 }}
               >
-                <Text style={{ color: colors.aqua, fontSize: 12, fontWeight: '600' }}>
-                  Forgot Password / First-time Google Email Password Setup?
+                <Text style={{ color: colors.aqua, fontSize: 12, fontWeight: '600', textAlign: 'center' }}>
+                  Forgot Password / Set Password for Google Email
                 </Text>
               </Pressable>
             )}
           </View>
         )}
 
-        {/* Referral System (Bonus Polish) */}
+        {/* Admin Panel Entry Point */}
+        {isAdmin ? (
+          <View
+            style={{
+              backgroundColor: '#0B1F3A',
+              borderWidth: 1,
+              borderColor: '#38BDF8',
+              borderRadius: 14,
+              padding: 16,
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Shield color="#FCD34D" size={20} />
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#FFFFFF' }}>Admin Control Panel</Text>
+            </View>
+            <Text style={{ fontSize: 12, color: '#CBD5E1', lineHeight: 18 }}>
+              Edit product prices & stock, manage customer/dealer orders, approve dealers, and assign service visits directly from Android.
+            </Text>
+            <Pressable
+              onPress={onSwitchToAdmin}
+              style={{
+                backgroundColor: '#0284C7',
+                paddingVertical: 13,
+                borderRadius: 10,
+                alignItems: 'center',
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }}>Open Admin Panel</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View
+            style={{
+              backgroundColor: colors.surfaceAlt,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 12,
+              padding: 12,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <Shield color={colors.textMuted} size={18} />
+            <Text style={{ flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 17 }}>
+              Store Owner Admin Panel unlocks here automatically after signing in with verified admin email (madhavand734@gmail.com).
+            </Text>
+          </View>
+        )}
+
+        {/* Referral System */}
         <View
           style={{
             backgroundColor: colors.card,
@@ -1723,7 +1961,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                 message: `Save ₹250 on your AquaPure water purifier order with my referral code: ${myReferralCode}`,
               })
             }
-            style={{ backgroundColor: colors.aquaSoft, paddingVertical: 10, borderRadius: 8, alignItems: 'center' }}
+            style={{ backgroundColor: colors.aquaSoft, paddingVertical: 11, borderRadius: 9, alignItems: 'center' }}
           >
             <Text style={{ color: colors.aqua, fontWeight: '700', fontSize: 13 }}>Share Referral Code</Text>
           </Pressable>
@@ -1739,9 +1977,9 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                 backgroundColor: colors.surfaceAlt,
                 borderWidth: 1,
                 borderColor: colors.border,
-                borderRadius: 8,
+                borderRadius: 9,
                 paddingHorizontal: 10,
-                paddingVertical: 8,
+                paddingVertical: 9,
                 color: colors.textPrimary,
               }}
             />
@@ -1750,7 +1988,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                 const res = applyReferralCode(referralInput);
                 Alert.alert(res.ok ? 'Referral Activated' : 'Invalid Code', res.message);
               }}
-              style={{ backgroundColor: colors.navy, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 8 }}
+              style={{ backgroundColor: colors.navy, paddingHorizontal: 15, justifyContent: 'center', borderRadius: 9 }}
             >
               <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>Apply</Text>
             </Pressable>

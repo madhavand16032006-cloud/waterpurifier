@@ -71,6 +71,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const {
     firebaseUser,
     userProfile,
+    isAdmin,
+    setPortal,
     products,
     categories,
     banners,
@@ -1595,6 +1597,24 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                     Sign Out
                   </button>
                 </div>
+
+                {isAdmin && (
+                  <div className="p-4 bg-[#0B2559] text-white rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold">Administrator Console</p>
+                      <p className="text-xs text-sky-200">
+                        Manage products, prices, inventory, orders, and dealers.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPortal('admin')}
+                      className="px-4 py-2 text-xs font-bold bg-[#0066E6] hover:bg-sky-500 text-white rounded-full whitespace-nowrap"
+                    >
+                      Open Admin Panel
+                    </button>
+                  </div>
+                )}
 
                 {!firebaseUser.emailVerified && (
                   <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-2.5 text-xs text-amber-900">
