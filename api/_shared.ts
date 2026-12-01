@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export interface ApiRequest {
   method?: string;
@@ -24,10 +25,22 @@ export interface VerifiedCaller {
 function getFirebaseApiKey(): string {
   const envKey = process.env.VITE_FIREBASE_API_KEY?.trim() || process.env.FIREBASE_API_KEY?.trim();
   if (envKey) return envKey;
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  const raw = fs.readFileSync(configPath, 'utf-8');
-  const parsed = JSON.parse(raw) as { apiKey: string };
-  return parsed.apiKey;
+
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(moduleDir, '../firebase-applet-config.json'),
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+  ];
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      const raw = fs.readFileSync(candidate, 'utf-8');
+      const parsed = JSON.parse(raw) as { apiKey?: string };
+      if (parsed.apiKey) return parsed.apiKey;
+    }
+  }
+
+  throw new Error('Firebase configuration missing on server');
 }
 
 export function getRazorpayKeyId(): string {

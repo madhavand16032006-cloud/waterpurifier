@@ -645,6 +645,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
     appliedReferral,
     firebaseUser,
     userProfile,
+    refreshAuthUser,
     darkMode,
     colors,
   } = useMobileApp();
@@ -652,13 +653,21 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
-  const [fullName, setFullName] = useState(userProfile?.displayName || '');
+  const [fullName, setFullName] = useState(userProfile?.displayName || firebaseUser?.displayName || '');
   const [phone, setPhone] = useState('');
   const [line1, setLine1] = useState('');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
+
+  useEffect(() => {
+    const candidate = userProfile?.displayName || firebaseUser?.displayName || '';
+    if (candidate && !fullName.trim()) {
+      setFullName(candidate);
+    }
+  }, [userProfile?.displayName, firebaseUser?.displayName, fullName]);
 
   const [razorpayModal, setRazorpayModal] = useState<{
     razorpayOrderId: string;
@@ -701,16 +710,23 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
   };
 
   const validateCheckout = (): boolean => {
+    setCheckoutError('');
     if (!firebaseUser) {
-      Alert.alert('Sign In Required', 'Please sign in from the Account tab to place an order.');
+      const msg = 'Please sign in from the Account tab to place an order.';
+      setCheckoutError(msg);
+      Alert.alert('Sign In Required', msg);
       return false;
     }
     if (!firebaseUser.emailVerified) {
-      Alert.alert('Verify Email First', 'Please click the verification link sent to your email and refresh in Account tab.');
+      const msg = 'Please verify your email link and tap "I Verified — Refresh" above.';
+      setCheckoutError(msg);
+      Alert.alert('Verify Email First', msg);
       return false;
     }
     if (!fullName.trim() || !phone.trim() || !line1.trim() || !city.trim() || !postalCode.trim()) {
-      Alert.alert('Missing Address', 'Please enter Full Name, Phone, Street Address, City, and Pincode.');
+      const msg = 'Please enter Full Name, Phone, Street Address, City, and Pincode.';
+      setCheckoutError(msg);
+      Alert.alert('Missing Address', msg);
       return false;
     }
     return true;
@@ -750,6 +766,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
         postalCode: postalCode.trim(),
       },
     });
+    setCheckoutError('');
     clearCustomerCart();
     Alert.alert('Order Confirmed!', `Order ${orderNumber} placed successfully.`);
     onOrderSuccess();
@@ -758,6 +775,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
   const handleCheckout = async () => {
     if (!validateCheckout()) return;
     setSubmitting(true);
+    setCheckoutError('');
     try {
       if (paymentMethod === 'cod') {
         await finalizeOrderInFirestore();
@@ -770,7 +788,9 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
         });
       }
     } catch (err) {
-      Alert.alert('Checkout Error', err instanceof Error ? err.message : 'Unable to start checkout');
+      const msg = err instanceof Error ? err.message : 'Unable to complete checkout';
+      setCheckoutError(msg);
+      Alert.alert('Checkout Error', msg);
     } finally {
       setSubmitting(false);
     }
@@ -779,6 +799,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
   const handleRazorpayAuthorize = async (outcome: 'success' | 'failure') => {
     if (!razorpayModal) return;
     setSubmitting(true);
+    setCheckoutError('');
     try {
       const authRes = await authorizeMobileSandboxPayment(razorpayModal.razorpayOrderId, outcome);
       const verified = await verifyMobileRazorpayPayment(authRes);
@@ -789,7 +810,9 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
         paymentVerificationToken: verified.paymentVerificationToken,
       });
     } catch (err) {
-      Alert.alert('Payment Declined', err instanceof Error ? err.message : 'Payment failed');
+      const msg = err instanceof Error ? err.message : 'Payment failed';
+      setCheckoutError(msg);
+      Alert.alert('Payment Declined', msg);
     } finally {
       setSubmitting(false);
     }
@@ -821,7 +844,49 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
             </Pressable>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
+          {!firebaseUser ? (
+            <View style={{ backgroundColor: colors.warningSoft, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.warning }}>
+              <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 13 }}>
+                Sign in required: open the Account tab to sign in before placing a COD or Razorpay order.
+              </Text>
+            </View>
+          ) : !firebaseUser.emailVerified ? (
+            <View style={{ backgroundColor: colors.warningSoft, borderRadius: 12, padding: 12, gap: 8, borderWidth: 1, borderColor: colors.warning }}>
+              <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 13 }}>
+                Verify your email ({firebaseUser.email}) to unlock COD & Razorpay checkout.
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable
+                  onPress={() =>
+                    sendEmailVerification(firebaseUser)
+                      .then(() => Alert.alert('Verification Sent', `Check ${firebaseUser.email} inbox/spam.`))
+                      .catch((e) => Alert.alert('Error', e.message))
+                  }
+                  style={{ flex: 1, backgroundColor: colors.card, paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+                >
+                  <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 12 }}>Resend Link</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    refreshAuthUser()
+                      .then(() => Alert.alert('Status Updated', auth.currentUser?.emailVerified ? 'Email verified! Ready to checkout.' : 'Still awaiting click on verification link.'))
+                      .catch((e) => Alert.alert('Error', e instanceof Error ? e.message : 'Unable to refresh'))
+                  }
+                  style={{ flex: 1, backgroundColor: colors.aqua, paddingVertical: 8, borderRadius: 8, alignItems: 'center' }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12 }}>I Verified — Refresh</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.successSoft, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 }}>
+              <CheckCircle2 color={colors.success} size={16} />
+              <Text style={{ color: colors.success, fontWeight: '700', fontSize: 12 }}>
+                Verified checkout: {firebaseUser.email}
+              </Text>
+            </View>
+          )}
           {customerCart.map((item) => (
             <View
               key={item.product.id}
@@ -1023,6 +1088,12 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
               </View>
             </View>
 
+            {checkoutError ? (
+              <View style={{ backgroundColor: colors.dangerSoft, borderRadius: 8, padding: 10 }}>
+                <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '700' }}>{checkoutError}</Text>
+              </View>
+            ) : null}
+
             <Pressable
               disabled={submitting}
               onPress={handleCheckout}
@@ -1202,7 +1273,7 @@ export const ServiceMapScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
         <View style={{ height: 200, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }}>
           <WebView
             originWhitelist={['*']}
@@ -1493,7 +1564,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
         <Text style={{ fontSize: 20, fontWeight: '800', color: colors.navy }}>Profile & Preferences</Text>
       </View>
 
-      <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
         {firebaseUser ? (
           <View
             style={{

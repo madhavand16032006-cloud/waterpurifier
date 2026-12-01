@@ -1,4 +1,4 @@
-import { applyCors, type ApiRequest, type ApiResponse } from './_shared';
+import { applyCors, type ApiRequest, type ApiResponse } from './_shared.js';
 
 export default function handler(req: ApiRequest, res: ApiResponse) {
   if (applyCors(req, res)) return;

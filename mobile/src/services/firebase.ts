@@ -176,10 +176,22 @@ export interface SubmitOrderInput {
   };
 }
 
-export async function submitMobileOrder(input: SubmitOrderInput): Promise<{ id: string; orderNumber: string }> {
+async function requireVerifiedSession(): Promise<User> {
   const user = auth.currentUser;
-  if (!user) throw new Error('Please sign in first.');
-  if (!user.emailVerified) throw new Error('Please verify your email address before placing an order.');
+  if (!user) throw new Error('Please sign in from the Account tab first.');
+  if (!user.emailVerified) {
+    await user.reload().catch(() => undefined);
+  }
+  if (!user.emailVerified) {
+    throw new Error('Please verify your email address first, then tap Refresh Status.');
+  }
+  // Force-refresh ID token so request.auth.token.email_verified is true in Firestore rules
+  await user.getIdToken(true);
+  return user;
+}
+
+export async function submitMobileOrder(input: SubmitOrderInput): Promise<{ id: string; orderNumber: string }> {
+  const user = await requireVerifiedSession();
 
   const id = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const orderNumber = `AP-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
@@ -243,9 +255,7 @@ export interface SubmitServiceBookingInput {
 }
 
 export async function submitMobileServiceBooking(input: SubmitServiceBookingInput): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Please sign in first.');
-  if (!user.emailVerified) throw new Error('Please verify your email address before booking a service.');
+  const user = await requireVerifiedSession();
 
   const id = `srv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const payload: Record<string, unknown> = {
@@ -285,9 +295,7 @@ export async function submitDealerApplication(input: {
   state?: string;
   postalCode?: string;
 }): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Please sign in first.');
-  if (!user.emailVerified) throw new Error('Please verify your email before submitting a dealer application.');
+  const user = await requireVerifiedSession();
 
   const payload: Record<string, unknown> = {
     uid: user.uid,

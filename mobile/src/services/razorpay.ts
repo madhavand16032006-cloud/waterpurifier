@@ -8,54 +8,90 @@ export interface MobileRazorpayOrderResult {
   mode: 'razorpay_live_test' | 'sandbox_test';
 }
 
+async function postPaymentApi<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in from the Account tab first.');
+  if (!user.emailVerified) {
+    await user.reload().catch(() => undefined);
+  }
+  const idToken = await user.getIdToken(true);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    const rawText = await res.text();
+    let data: Record<string, unknown> = {};
+    try {
+      data = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+    } catch {
+      throw new Error(
+        `Payment server returned HTTP ${res.status}. Please ensure latest backend is deployed on Vercel.`
+      );
+    }
+
+    if (!res.ok) {
+      throw new Error(
+        (typeof data.error === 'string' && data.error) || `Payment request failed (${res.status})`
+      );
+    }
+    return data as T;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Payment server timed out. Check your internet connection and try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function createMobileRazorpayOrder(
   amountInr: number,
   receiptId: string
 ): Promise<MobileRazorpayOrderResult> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Authentication required');
-  const idToken = await user.getIdToken();
-
-  const res = await fetch(`${API_BASE_URL}/api/payments/create-order`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ amountInr, receiptId }),
+  return postPaymentApi<MobileRazorpayOrderResult>('/api/payments/create-order', {
+    amountInr,
+    receiptId,
   });
-
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Payment order creation failed');
-  return data as MobileRazorpayOrderResult;
 }
 
 export async function authorizeMobileSandboxPayment(
   razorpayOrderId: string,
   outcome: 'success' | 'failure' = 'success'
 ): Promise<{
+  authorized: boolean;
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
 }> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Authentication required');
-  const idToken = await user.getIdToken();
+  const data = await postPaymentApi<{
+    authorized?: boolean;
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+    error?: string;
+  }>('/api/payments/sandbox-authorize', { razorpayOrderId, outcome });
 
-  const res = await fetch(`${API_BASE_URL}/api/payments/sandbox-authorize`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ razorpayOrderId, outcome }),
-  });
-
-  const data = await res.json();
-  if (!res.ok || !data.authorized) {
+  if (!data.authorized) {
     throw new Error(data.error || 'Sandbox payment declined');
   }
-  return data;
+  return {
+    authorized: true,
+    razorpay_order_id: data.razorpay_order_id,
+    razorpay_payment_id: data.razorpay_payment_id,
+    razorpay_signature: data.razorpay_signature,
+  };
 }
 
 export async function verifyMobileRazorpayPayment(payload: {
@@ -68,20 +104,21 @@ export async function verifyMobileRazorpayPayment(payload: {
   razorpayPaymentId: string;
   paymentVerificationToken: string;
 }> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Authentication required');
-  const idToken = await user.getIdToken();
+  const data = await postPaymentApi<{
+    verified?: boolean;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    paymentVerificationToken: string;
+    error?: string;
+  }>('/api/payments/verify', payload);
 
-  const res = await fetch(`${API_BASE_URL}/api/payments/verify`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  const data = await res.json();
-  if (!res.ok || !data.verified) throw new Error(data.error || 'Payment verification failed');
-  return data;
+  if (!data.verified) {
+    throw new Error(data.error || 'Payment verification failed');
+  }
+  return {
+    verified: true,
+    razorpayOrderId: data.razorpayOrderId,
+    razorpayPaymentId: data.razorpayPaymentId,
+    paymentVerificationToken: data.paymentVerificationToken,
+  };
 }

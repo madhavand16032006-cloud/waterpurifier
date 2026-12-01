@@ -1,0 +1,103 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build-android-apk:
+    name: Build Standalone Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm install --legacy-peer-deps
+
+      - name: Generate Android native project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --clean
+
+      - name: Build Release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Rename APK output
+        run: cp mobile/android/app/build/outputs/apk/release/app-release.apk AquaPure-Commerce.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AquaPure-Commerce-APK
+          path: AquaPure-Commerce.apk
+          retention-days: 30
+
+      - name: Publish latest APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: AquaPure Commerce Latest APK
+          body: |
+            Automated Android APK build triggered by push to `main` (`${{ github.sha }}`).
+            Download `AquaPure-Commerce.apk` below to install on Android.
+          files: AquaPure-Commerce.apk
+          make_latest: true
+
+  trigger-expo-eas:
+    name: Trigger Expo EAS Preview Build (Optional)
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_EAS_AUTO_BUILD == 'true' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Expo & EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm install --legacy-peer-deps
+
+      - name: Start Expo EAS Preview APK Build
+        working-directory: mobile
+        run: eas build --platform android --profile preview --non-interactive --no-wait

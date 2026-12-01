@@ -5,7 +5,7 @@ import {
   verifyFirebaseCaller,
   type ApiRequest,
   type ApiResponse,
-} from '../_shared';
+} from '../_shared.js';
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (applyCors(req, res)) return;

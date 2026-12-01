@@ -144,6 +144,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const current = auth.currentUser;
     if (!current) return;
     await current.reload();
+    await current.getIdToken(true);
     setFirebaseUser(auth.currentUser);
     setAuthTick((t) => t + 1);
     if (auth.currentUser) {

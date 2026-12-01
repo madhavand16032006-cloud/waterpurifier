@@ -230,7 +230,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
             <Text style={{ color: colors.aqua, fontWeight: '700' }}>Customer App</Text>
           </Pressable>
         </View>
-        <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
           <View style={{ backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Briefcase color={colors.aqua} size={20} />
@@ -316,7 +316,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
             <Text style={{ color: colors.aqua, fontWeight: '700' }}>Customer App</Text>
           </Pressable>
         </View>
-        <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 10 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 10 }}>
           {!firebaseUser.emailVerified && (
             <View style={{ backgroundColor: colors.warningSoft, padding: 12, borderRadius: 10, gap: 8 }}>
               <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 13 }}>
@@ -483,7 +483,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
       )}
 
       {tab === 'cart' && (
-        <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
           {dealerCart.length === 0 ? (
             <View style={{ padding: 36, alignItems: 'center', gap: 10 }}>
               <ShoppingBag color={colors.textMuted} size={40} />
