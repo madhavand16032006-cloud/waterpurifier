@@ -7,7 +7,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/waterpurifier/',
+    base: process.env.GITHUB_ACTIONS ? '/waterpurifier/' : '/',
 
     plugins: [
       react(),
