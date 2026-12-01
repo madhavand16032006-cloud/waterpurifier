@@ -281,13 +281,37 @@ const SKU_VISUAL_OVERRIDES: Record<string, Partial<MobileProductVisual>> = {
   'AP-ACC-805': { focusX: 0.76, focusY: 0.48, scale: 1.48, backdropLight: '#EDF2F7', backdropDark: '#172133' },
 };
 
+const STUDIO_FILENAME_TO_KEY: Array<[string, ImageKey]> = [
+  ['hero_aquapure_kitchen', 'heroKitchen'],
+  ['product_ro_countertop', 'countertopRo'],
+  ['product_copper_alkaline_ro', 'copperAlkalineRo'],
+  ['product_uv_wall_purifier', 'uvWallPurifier'],
+  ['product_undersink_commercial', 'commercialRo'],
+  ['product_water_dispenser', 'dispenser'],
+  ['product_filter_cartridge_kit', 'filterKit'],
+  ['product_ro_membrane_cartridge', 'roMembrane'],
+  ['product_booster_pump_parts', 'pumpParts'],
+  ['product_uv_lamp_valve_kit', 'uvLampValve'],
+  ['product_stainless_ro_tank', 'tankFaucet'],
+  ['product_digital_tds_tester', 'tdsMeter'],
+];
+
+export function resolveImageKeyFromUrl(imageUrl?: string): ImageKey | undefined {
+  if (!imageUrl) return undefined;
+  for (const [pattern, key] of STUDIO_FILENAME_TO_KEY) {
+    if (imageUrl.includes(pattern)) return key;
+  }
+  return undefined;
+}
+
 export function resolveMobileProductVisual(
-  product: Partial<MobileProduct> & { sku?: string }
+  product: Partial<MobileProduct> & { sku?: string; imageUrl?: string }
 ): MobileProductVisual {
   const matched = product.sku ? CATALOG_BY_SKU.get(product.sku) : undefined;
   const override = product.sku ? SKU_VISUAL_OVERRIDES[product.sku] : undefined;
+  const urlKey = resolveImageKeyFromUrl(product.imageUrl);
   return {
-    imageKey: override?.imageKey || product.imageKey || matched?.imageKey || 'countertopRo',
+    imageKey: urlKey || override?.imageKey || product.imageKey || matched?.imageKey || 'countertopRo',
     focusX: override?.focusX ?? 0.5,
     focusY: override?.focusY ?? 0.5,
     scale: override?.scale ?? 1.0,

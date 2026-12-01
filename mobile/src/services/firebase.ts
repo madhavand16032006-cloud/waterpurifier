@@ -182,12 +182,14 @@ async function requireVerifiedSession(): Promise<User> {
   if (!user.emailVerified) {
     await user.reload().catch(() => undefined);
   }
-  if (!user.emailVerified) {
-    throw new Error('Please verify your email address first, then tap Refresh Status.');
+  const latestUser = auth.currentUser;
+  if (!latestUser || !latestUser.emailVerified) {
+    throw new Error('Please verify your email address first, then tap "I Verified — Refresh".');
   }
   // Force-refresh ID token so request.auth.token.email_verified is true in Firestore rules
-  await user.getIdToken(true);
-  return user;
+  await latestUser.getIdToken(true);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  return latestUser;
 }
 
 export async function submitMobileOrder(input: SubmitOrderInput): Promise<{ id: string; orderNumber: string }> {
@@ -226,6 +228,18 @@ export async function submitMobileOrder(input: SubmitOrderInput): Promise<{ id: 
     await setDoc(doc(db, 'orders', id), payload);
     return { id, orderNumber };
   } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (msg.includes('permission') || msg.includes('insufficient')) {
+      await user.reload().catch(() => undefined);
+      await user.getIdToken(true).catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      try {
+        await setDoc(doc(db, 'orders', id), payload);
+        return { id, orderNumber };
+      } catch (retryErr) {
+        handleFirestoreError(retryErr, OperationType.CREATE, `orders/${id}`);
+      }
+    }
     handleFirestoreError(err, OperationType.CREATE, `orders/${id}`);
   }
 }

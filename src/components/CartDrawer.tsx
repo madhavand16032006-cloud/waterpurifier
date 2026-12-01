@@ -274,6 +274,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       openAuthModal(isDealerMode ? 'dealer' : 'customer');
       return;
     }
+    await firebaseUser.reload().catch(() => undefined);
+    await firebaseUser.getIdToken(true).catch(() => undefined);
     if (!firebaseUser.emailVerified) {
       showToast('Please verify your email address before placing an order.', 'error');
       return;

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { MOBILE_CATALOG, type MobileProduct } from '../data/catalog';
+import { MOBILE_CATALOG, resolveImageKeyFromUrl, type MobileProduct } from '../data/catalog';
 import {
   auth,
   db,
@@ -69,18 +69,29 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       (snap) => {
         if (!snap.empty) {
           const catalogBySku = new Map(MOBILE_CATALOG.map((item) => [item.sku, item]));
+          const orderIndexBySku = new Map(MOBILE_CATALOG.map((item, idx) => [item.sku, idx]));
           const merged = snap.docs.map((d) => {
-            const raw = d.data() as Partial<MobileProduct>;
+            const raw = d.data() as Partial<MobileProduct> & { imageUrl?: string };
             const fallback = raw.sku ? catalogBySku.get(raw.sku) : undefined;
+            const resolvedImageKey =
+              resolveImageKeyFromUrl(raw.imageUrl) || fallback?.imageKey || 'countertopRo';
             return {
               ...(fallback ?? MOBILE_CATALOG[0]),
               ...raw,
               id: raw.id || d.id,
-              imageKey: fallback?.imageKey || 'countertopRo',
+              imageKey: resolvedImageKey,
               secondaryImageKey: fallback?.secondaryImageKey || 'filterKit',
             } as MobileProduct;
           });
-          setProducts(merged.length >= 50 ? merged : MOBILE_CATALOG);
+          merged.sort((a, b) => {
+            const idxA = orderIndexBySku.get(a.sku);
+            const idxB = orderIndexBySku.get(b.sku);
+            if (idxA === undefined && idxB === undefined) return a.name.localeCompare(b.name);
+            if (idxA === undefined) return -1;
+            if (idxB === undefined) return 1;
+            return idxA - idxB;
+          });
+          setProducts(merged);
         } else {
           setProducts(MOBILE_CATALOG);
         }

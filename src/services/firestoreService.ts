@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -398,12 +399,18 @@ export async function seedFullCatalogToFirestore(): Promise<number> {
 export async function adminSaveProduct(product: Product, isNew: boolean): Promise<void> {
   const path = `products/${product.id}`;
   try {
+    const anyProductSnap = await getDocs(query(collection(db, 'products'), limit(1)));
+    if (anyProductSnap.empty) {
+      await seedFullCatalogToFirestore();
+    }
+
+    const existingSnap = await getDoc(doc(db, 'products', product.id));
     const payload = {
       ...product,
       updatedAt: serverTimestamp(),
-      ...(isNew ? { createdAt: serverTimestamp() } : {}),
+      ...(isNew || !existingSnap.exists() ? { createdAt: serverTimestamp() } : {}),
     };
-    if (isNew) {
+    if (isNew || !existingSnap.exists()) {
       await setDoc(doc(db, 'products', product.id), payload);
     } else {
       const { createdAt: _ignore, ...rest } = payload;
@@ -431,6 +438,10 @@ export async function adminSaveProduct(product: Product, isNew: boolean): Promis
 
 export async function adminDeleteProduct(productId: string, sku: string): Promise<void> {
   try {
+    const anyProductSnap = await getDocs(query(collection(db, 'products'), limit(1)));
+    if (anyProductSnap.empty) {
+      await seedFullCatalogToFirestore();
+    }
     await deleteDoc(doc(db, 'products', productId));
     await deleteDoc(doc(db, 'inventory', productId));
     await logAdminAction('DELETE_PRODUCT', 'products', productId, `Deleted product ${sku}`);
