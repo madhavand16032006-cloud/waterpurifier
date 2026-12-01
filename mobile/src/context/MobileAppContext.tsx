@@ -1,11 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { MOBILE_CATALOG, resolveImageKeyFromUrl, type MobileProduct } from '../data/catalog';
+import {
+  MOBILE_CATALOG,
+  MOBILE_CATEGORIES,
+  MOBILE_COUPONS,
+  resolveImageKeyFromUrl,
+  type MobileCategory,
+  type MobileCoupon,
+  type MobileProduct,
+} from '../data/catalog';
 import {
   auth,
   db,
   ensureMobileUserProfile,
+  syncMobileWishlist,
   testMobileFirestoreConnection,
   type MobileDealerProfile,
   type MobileUserProfile,
@@ -18,6 +27,29 @@ export interface MobileCartItem {
   quantity: number;
 }
 
+export interface MobileBanner {
+  id: string;
+  title: string;
+  subtitle?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  targetCategory?: string;
+  audience: 'all' | 'customer' | 'dealer';
+  isActive: boolean;
+  sortOrder?: number;
+}
+
+export interface MobileNotification {
+  id: string;
+  userId: string;
+  title: string;
+  body: string;
+  type: 'order' | 'payment' | 'dealer' | 'service' | 'promo';
+  targetScreen?: string;
+  isRead: boolean;
+  createdAt?: { seconds?: number };
+}
+
 interface MobileAppContextValue {
   darkMode: boolean;
   toggleDarkMode: () => void;
@@ -25,10 +57,15 @@ interface MobileAppContextValue {
   firebaseUser: User | null;
   userProfile: MobileUserProfile | null;
   dealerProfile: MobileDealerProfile | null;
-  isAdmin: boolean;
   authLoading: boolean;
   refreshAuthUser: () => Promise<void>;
   products: MobileProduct[];
+  categories: MobileCategory[];
+  banners: MobileBanner[];
+  coupons: MobileCoupon[];
+  notifications: MobileNotification[];
+  wishlistIds: string[];
+  toggleWishlist: (productId: string) => Promise<boolean>;
   catalogLoading: boolean;
   customerCart: MobileCartItem[];
   addToCustomerCart: (product: MobileProduct, qty?: number) => void;
@@ -47,8 +84,6 @@ interface MobileAppContextValue {
 
 const MobileAppContext = createContext<MobileAppContextValue | undefined>(undefined);
 
-const BOOTSTRAP_ADMIN_EMAIL = 'madhavand734@gmail.com';
-
 export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [darkMode, setDarkMode] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -57,6 +92,12 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [dealerProfile, setDealerProfile] = useState<MobileDealerProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [products, setProducts] = useState<MobileProduct[]>(MOBILE_CATALOG);
+  const [categories, setCategories] = useState<MobileCategory[]>(MOBILE_CATEGORIES);
+  const [banners, setBanners] = useState<MobileBanner[]>([]);
+  const [coupons, setCoupons] = useState<MobileCoupon[]>(MOBILE_COUPONS);
+  const [personalNotifications, setPersonalNotifications] = useState<MobileNotification[]>([]);
+  const [broadcastNotifications, setBroadcastNotifications] = useState<MobileNotification[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [customerCart, setCustomerCart] = useState<MobileCartItem[]>([]);
   const [dealerCart, setDealerCart] = useState<MobileCartItem[]>([]);
@@ -66,9 +107,9 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     testMobileFirestoreConnection().catch(() => undefined);
 
-    const q = query(collection(db, 'products'), where('isPublished', '==', true));
-    return onSnapshot(
-      q,
+    const qProducts = query(collection(db, 'products'), where('isPublished', '==', true));
+    const unsubProducts = onSnapshot(
+      qProducts,
       (snap) => {
         if (!snap.empty) {
           const catalogBySku = new Map(MOBILE_CATALOG.map((item) => [item.sku, item]));
@@ -105,22 +146,92 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setCatalogLoading(false);
       }
     );
+
+    const unsubCategories = onSnapshot(
+      collection(db, 'categories'),
+      (snap) => {
+        if (!snap.empty) {
+          const liveCats = snap.docs
+            .map((d) => d.data() as MobileCategory & { isActive?: boolean; sortOrder?: number })
+            .filter((c) => c.isActive !== false)
+            .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99))
+            .map((c) => ({ id: c.id, name: c.name, slug: c.slug }));
+          setCategories([{ id: 'all', name: 'All Items', slug: 'all' }, ...liveCats]);
+        } else {
+          setCategories(MOBILE_CATEGORIES);
+        }
+      },
+      () => setCategories(MOBILE_CATEGORIES)
+    );
+
+    const unsubBanners = onSnapshot(
+      query(collection(db, 'banners'), where('isActive', '==', true)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as MobileBanner)
+          .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+        setBanners(list);
+      },
+      () => setBanners([])
+    );
+
+    const unsubCoupons = onSnapshot(
+      query(collection(db, 'coupons'), where('isActive', '==', true)),
+      (snap) => {
+        if (!snap.empty) {
+          const list = snap.docs.map((d) => d.data() as MobileCoupon);
+          setCoupons(list);
+        } else {
+          setCoupons(MOBILE_COUPONS);
+        }
+      },
+      () => setCoupons(MOBILE_COUPONS)
+    );
+
+    return () => {
+      unsubProducts();
+      unsubCategories();
+      unsubBanners();
+      unsubCoupons();
+    };
   }, []);
 
   useEffect(() => {
     let unsubDealer: (() => void) | undefined;
+    let unsubWishlist: (() => void) | undefined;
+    let unsubPersonalNotif: (() => void) | undefined;
+    let unsubBroadcastNotif: (() => void) | undefined;
 
-    const unsubAuth = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      setAuthTick((t) => t + 1);
+    const cleanupUserListeners = () => {
       if (unsubDealer) {
         unsubDealer();
         unsubDealer = undefined;
       }
+      if (unsubWishlist) {
+        unsubWishlist();
+        unsubWishlist = undefined;
+      }
+      if (unsubPersonalNotif) {
+        unsubPersonalNotif();
+        unsubPersonalNotif = undefined;
+      }
+      if (unsubBroadcastNotif) {
+        unsubBroadcastNotif();
+        unsubBroadcastNotif = undefined;
+      }
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      setAuthTick((t) => t + 1);
+      cleanupUserListeners();
 
       if (!user) {
         setUserProfile(null);
         setDealerProfile(null);
+        setWishlistIds([]);
+        setPersonalNotifications([]);
+        setBroadcastNotifications([]);
         setAuthLoading(false);
         return;
       }
@@ -141,6 +252,35 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
           () => setDealerProfile(null)
         );
+
+        unsubWishlist = onSnapshot(
+          doc(db, 'wishlists', user.uid),
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() as { productIds?: string[] };
+              setWishlistIds(Array.isArray(data.productIds) ? data.productIds : []);
+            } else {
+              setWishlistIds([]);
+            }
+          },
+          () => setWishlistIds([])
+        );
+
+        unsubPersonalNotif = onSnapshot(
+          query(collection(db, 'notifications'), where('userId', '==', user.uid)),
+          (snap) => {
+            setPersonalNotifications(snap.docs.map((d) => d.data() as MobileNotification));
+          },
+          () => setPersonalNotifications([])
+        );
+
+        unsubBroadcastNotif = onSnapshot(
+          query(collection(db, 'notifications'), where('userId', '==', 'all')),
+          (snap) => {
+            setBroadcastNotifications(snap.docs.map((d) => d.data() as MobileNotification));
+          },
+          () => setBroadcastNotifications([])
+        );
       } catch {
         setUserProfile(null);
       } finally {
@@ -150,9 +290,34 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     return () => {
       unsubAuth();
-      if (unsubDealer) unsubDealer();
+      cleanupUserListeners();
     };
   }, []);
+
+  const notifications = useMemo(() => {
+    const map = new Map<string, MobileNotification>();
+    for (const n of [...personalNotifications, ...broadcastNotifications]) {
+      map.set(n.id, n);
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
+    );
+  }, [personalNotifications, broadcastNotifications]);
+
+  const toggleWishlist = useCallback(
+    async (productId: string): Promise<boolean> => {
+      if (!firebaseUser || !firebaseUser.emailVerified) {
+        return false;
+      }
+      const next = wishlistIds.includes(productId)
+        ? wishlistIds.filter((id) => id !== productId)
+        : [productId, ...wishlistIds];
+      setWishlistIds(next);
+      await syncMobileWishlist(next);
+      return true;
+    },
+    [firebaseUser, wishlistIds]
+  );
 
   const refreshAuthUser = useCallback(async () => {
     const current = auth.currentUser;
@@ -252,11 +417,6 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return token;
   }, [firebaseUser?.uid]);
 
-  const isAdmin = Boolean(
-    firebaseUser?.emailVerified &&
-      (firebaseUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL || userProfile?.role === 'admin')
-  );
-
   const colors = darkMode ? DARK_COLORS : LIGHT_COLORS;
 
   return (
@@ -268,10 +428,15 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         firebaseUser,
         userProfile,
         dealerProfile,
-        isAdmin,
         authLoading,
         refreshAuthUser,
         products,
+        categories,
+        banners,
+        coupons,
+        notifications,
+        wishlistIds,
+        toggleWishlist,
         catalogLoading,
         customerCart,
         addToCustomerCart,

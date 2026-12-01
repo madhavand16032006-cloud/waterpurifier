@@ -396,13 +396,17 @@ export async function seedFullCatalogToFirestore(): Promise<number> {
   }
 }
 
+async function ensureCatalogSeeded(): Promise<void> {
+  const anyProductSnap = await getDocs(query(collection(db, 'products'), limit(1)));
+  if (anyProductSnap.empty) {
+    await seedFullCatalogToFirestore();
+  }
+}
+
 export async function adminSaveProduct(product: Product, isNew: boolean): Promise<void> {
   const path = `products/${product.id}`;
   try {
-    const anyProductSnap = await getDocs(query(collection(db, 'products'), limit(1)));
-    if (anyProductSnap.empty) {
-      await seedFullCatalogToFirestore();
-    }
+    await ensureCatalogSeeded();
 
     const existingSnap = await getDoc(doc(db, 'products', product.id));
     const payload = {
@@ -438,10 +442,7 @@ export async function adminSaveProduct(product: Product, isNew: boolean): Promis
 
 export async function adminDeleteProduct(productId: string, sku: string): Promise<void> {
   try {
-    const anyProductSnap = await getDocs(query(collection(db, 'products'), limit(1)));
-    if (anyProductSnap.empty) {
-      await seedFullCatalogToFirestore();
-    }
+    await ensureCatalogSeeded();
     await deleteDoc(doc(db, 'products', productId));
     await deleteDoc(doc(db, 'inventory', productId));
     await logAdminAction('DELETE_PRODUCT', 'products', productId, `Deleted product ${sku}`);
@@ -453,7 +454,9 @@ export async function adminDeleteProduct(productId: string, sku: string): Promis
 export async function adminSaveCategory(category: Category, isNew: boolean): Promise<void> {
   const path = `categories/${category.id}`;
   try {
-    if (isNew) {
+    await ensureCatalogSeeded();
+    const existingSnap = await getDoc(doc(db, 'categories', category.id));
+    if (isNew || !existingSnap.exists()) {
       await setDoc(doc(db, 'categories', category.id), {
         ...category,
         createdAt: serverTimestamp(),
@@ -591,7 +594,9 @@ export async function adminUpdateServiceBooking(
 export async function adminSaveCoupon(coupon: Coupon, isNew: boolean): Promise<void> {
   const path = `coupons/${coupon.id}`;
   try {
-    if (isNew) {
+    await ensureCatalogSeeded();
+    const existingSnap = await getDoc(doc(db, 'coupons', coupon.id));
+    if (isNew || !existingSnap.exists()) {
       await setDoc(doc(db, 'coupons', coupon.id), {
         ...coupon,
         createdAt: serverTimestamp(),
@@ -613,6 +618,7 @@ export async function adminSaveCoupon(coupon: Coupon, isNew: boolean): Promise<v
 
 export async function adminDeleteCoupon(couponId: string, code: string): Promise<void> {
   try {
+    await ensureCatalogSeeded();
     await deleteDoc(doc(db, 'coupons', couponId));
     await logAdminAction('DELETE_COUPON', 'coupons', couponId, `Deleted coupon ${code}`);
   } catch (err) {
@@ -623,7 +629,9 @@ export async function adminDeleteCoupon(couponId: string, code: string): Promise
 export async function adminSaveBanner(banner: Banner, isNew: boolean): Promise<void> {
   const path = `banners/${banner.id}`;
   try {
-    if (isNew) {
+    await ensureCatalogSeeded();
+    const existingSnap = await getDoc(doc(db, 'banners', banner.id));
+    if (isNew || !existingSnap.exists()) {
       await setDoc(doc(db, 'banners', banner.id), {
         ...banner,
         createdAt: serverTimestamp(),
@@ -640,6 +648,16 @@ export async function adminSaveBanner(banner: Banner, isNew: boolean): Promise<v
     );
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function adminDeleteBanner(bannerId: string, title: string): Promise<void> {
+  try {
+    await ensureCatalogSeeded();
+    await deleteDoc(doc(db, 'banners', bannerId));
+    await logAdminAction('DELETE_BANNER', 'banners', bannerId, `Deleted banner "${title}"`);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `banners/${bannerId}`);
   }
 }
 

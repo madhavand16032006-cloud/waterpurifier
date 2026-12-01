@@ -39,12 +39,12 @@ import {
   Eye,
   EyeOff,
   Gift,
+  Heart,
   MapPin,
   Minus,
   Moon,
   Plus,
   Search,
-  Shield,
   ShieldCheck,
   ShoppingCart,
   Star,
@@ -55,8 +55,6 @@ import {
 } from 'lucide-react-native';
 import { useMobileApp } from '../../context/MobileAppContext';
 import {
-  MOBILE_CATEGORIES,
-  MOBILE_COUPONS,
   resolveMobileProductGallery,
   type MobileProduct,
 } from '../../data/catalog';
@@ -65,7 +63,9 @@ import {
   cancelMobileOrder,
   db,
   ensureMobileUserProfile,
+  markMobileNotificationRead,
   submitMobileOrder,
+  submitMobileReview,
   submitMobileServiceBooking,
 } from '../../services/firebase';
 import { createMobileRazorpayOrder } from '../../services/razorpay';
@@ -74,11 +74,9 @@ import { SPACING } from '../../theme/tokens';
 export type { MobileProduct };
 
 export const OnboardingScreen: React.FC<{
-  isAdmin?: boolean;
   onContinueCustomer: () => void;
   onContinueDealer: () => void;
-  onContinueAdmin?: () => void;
-}> = ({ isAdmin = false, onContinueCustomer, onContinueDealer, onContinueAdmin }) => (
+}> = ({ onContinueCustomer, onContinueDealer }) => (
   <ScreenContainer backgroundColor="#0B1F3A" style={onboardingStyles.container}>
     <View style={onboardingStyles.body}>
       <View style={onboardingStyles.badge}>
@@ -99,12 +97,6 @@ export const OnboardingScreen: React.FC<{
           <Briefcase color="#38BDF8" size={18} />
           <Text style={onboardingStyles.dealerBtnText}>Dealer Wholesale Login</Text>
         </Pressable>
-        {isAdmin && onContinueAdmin ? (
-          <Pressable style={onboardingStyles.adminBtn} onPress={onContinueAdmin}>
-            <Shield color="#FCD34D" size={18} />
-            <Text style={onboardingStyles.adminBtnText}>Open Admin Console</Text>
-          </Pressable>
-        ) : null}
       </View>
     </View>
   </ScreenContainer>
@@ -132,31 +124,37 @@ const onboardingStyles = StyleSheet.create({
     borderRadius: 12,
   },
   dealerBtnText: { color: '#E0F2FE', fontWeight: '600', fontSize: 15 },
-  adminBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#1E293B',
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    paddingVertical: 14,
-    borderRadius: 12,
-  },
-  adminBtnText: { color: '#FDE68A', fontWeight: '700', fontSize: 15 },
 });
 
 export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoToCart }) => {
-  const { products, catalogLoading, addToCustomerCart, customerCart, colors, darkMode, toggleDarkMode } =
-    useMobileApp();
+  const {
+    products,
+    categories,
+    banners,
+    wishlistIds,
+    toggleWishlist,
+    catalogLoading,
+    addToCustomerCart,
+    customerCart,
+    colors,
+    darkMode,
+    toggleDarkMode,
+  } = useMobileApp();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [activeProduct, setActiveProduct] = useState<MobileProduct | null>(null);
   const [detailPhotoIdx, setDetailPhotoIdx] = useState(0);
   const [detailQty, setDetailQty] = useState(1);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxZoomed, setLightboxZoomed] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<
+    Array<{ id: string; userName: string; rating: number; comment: string; createdAt?: { seconds?: number } }>
+  >([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -165,17 +163,78 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
     };
   }, []);
 
+  useEffect(() => {
+    if (!activeProduct) {
+      setReviews([]);
+      return;
+    }
+    const q = query(collection(db, 'reviews'), where('productId', '==', activeProduct.id));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as any)
+          .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+        setReviews(list);
+      },
+      () => setReviews([])
+    );
+  }, [activeProduct?.id]);
+
   const showAddedToast = (msg: string) => {
     setToastMsg(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToastMsg(null), 2400);
   };
 
+  const handleToggleWishlist = async (productId: string) => {
+    try {
+      const ok = await toggleWishlist(productId);
+      if (!ok) {
+        Alert.alert(
+          'Sign In Required',
+          'Sign in and verify your email in the Account tab to save products to your wishlist.'
+        );
+      }
+    } catch (err) {
+      Alert.alert('Wishlist Error', err instanceof Error ? err.message : 'Unable to update wishlist');
+    }
+  };
+
+  const handlePostReview = async () => {
+    if (!activeProduct) return;
+    if (reviewComment.trim().length < 2) {
+      Alert.alert('Review Too Short', 'Please write a short comment about this product.');
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      await submitMobileReview({
+        productId: activeProduct.id,
+        rating: reviewRating,
+        comment: reviewComment,
+      });
+      setReviewComment('');
+      setReviewRating(5);
+      Alert.alert('Review Posted', 'Thank you for sharing your feedback.');
+    } catch (err) {
+      Alert.alert('Review Error', err instanceof Error ? err.message : 'Could not post review');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
   const cartCount = customerCart.reduce((acc, item) => acc + item.quantity, 0);
+
+  const customerBanners = useMemo(
+    () => banners.filter((b) => b.isActive !== false && (b.audience === 'all' || b.audience === 'customer')),
+    [banners]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
+      if (showSavedOnly && !wishlistIds.includes(p.id)) return false;
       const catMatch = selectedCategory === 'all' || p.categoryId === selectedCategory;
       if (!catMatch) return false;
       if (!q) return true;
@@ -185,12 +244,14 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
         (p.categoryName || '').toLowerCase().includes(q)
       );
     });
-  }, [products, search, selectedCategory]);
+  }, [products, search, selectedCategory, showSavedOnly, wishlistIds]);
 
   const openDetail = (p: MobileProduct) => {
     setActiveProduct(p);
     setDetailPhotoIdx(0);
     setDetailQty(1);
+    setReviewComment('');
+    setReviewRating(5);
   };
 
   const activeGallery = activeProduct ? resolveMobileProductGallery(activeProduct) : [];
@@ -216,6 +277,32 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
             </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Pressable
+              onPress={() => setShowSavedOnly((prev) => !prev)}
+              style={{
+                height: 42,
+                paddingHorizontal: 10,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                borderRadius: 10,
+                backgroundColor: showSavedOnly ? '#FEE2E2' : colors.surfaceAlt,
+                borderWidth: 1,
+                borderColor: showSavedOnly ? '#EF4444' : colors.border,
+              }}
+            >
+              <Heart
+                color={showSavedOnly || wishlistIds.length > 0 ? '#EF4444' : colors.textPrimary}
+                fill={showSavedOnly ? '#EF4444' : 'none'}
+                size={17}
+              />
+              {wishlistIds.length > 0 ? (
+                <Text style={{ fontSize: 12, fontWeight: '700', color: showSavedOnly ? '#DC2626' : colors.textPrimary }}>
+                  {wishlistIds.length}
+                </Text>
+              ) : null}
+            </Pressable>
             <Pressable
               onPress={toggleDarkMode}
               style={{
@@ -277,7 +364,7 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-          {MOBILE_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const active = selectedCategory === cat.id;
             return (
               <Pressable
@@ -315,14 +402,61 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
             data={filtered}
             keyExtractor={(item) => item.id}
             contentContainerStyle={{ padding: SPACING.md, gap: 12, paddingBottom: toastMsg ? 76 : SPACING.md }}
+            ListHeaderComponent={
+              customerBanners.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 10, paddingBottom: 4 }}
+                >
+                  {customerBanners.map((b) => (
+                    <Pressable
+                      key={b.id}
+                      onPress={() => {
+                        if (b.targetCategory) {
+                          setShowSavedOnly(false);
+                          setSelectedCategory(b.targetCategory);
+                        }
+                      }}
+                      style={{
+                        width: 280,
+                        backgroundColor: '#0B1F3A',
+                        borderRadius: 14,
+                        padding: 14,
+                        gap: 6,
+                        borderWidth: 1,
+                        borderColor: '#1E3A5F',
+                      }}
+                    >
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#FFFFFF' }} numberOfLines={1}>
+                        {b.title}
+                      </Text>
+                      {b.subtitle ? (
+                        <Text style={{ fontSize: 12, color: '#CBD5E1', lineHeight: 17 }} numberOfLines={2}>
+                          {b.subtitle}
+                        </Text>
+                      ) : null}
+                      {b.ctaLabel ? (
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#38BDF8', marginTop: 2 }}>
+                          {b.ctaLabel} →
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null
+            }
             ListEmptyComponent={
               <View style={{ padding: 32, alignItems: 'center' }}>
-                <Text style={{ color: colors.textMuted, fontSize: 14 }}>No matching products found.</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 14 }}>
+                  {showSavedOnly ? 'No wishlist items saved yet.' : 'No matching products found.'}
+                </Text>
               </View>
             }
             renderItem={({ item }) => {
               const highlightSpec =
                 item.specifications?.flowRate || item.specifications?.storageCapacity || item.categoryName;
+              const isSaved = wishlistIds.includes(item.id);
               return (
                 <Pressable
                   onPress={() => openDetail(item)}
@@ -364,11 +498,26 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                           </View>
                         ) : null}
                       </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                        <Star color="#F59E0B" fill="#F59E0B" size={12} />
-                        <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '600' }}>
-                          {item.rating?.toFixed(1) || '4.7'}
-                        </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                          <Star color="#F59E0B" fill="#F59E0B" size={12} />
+                          <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '600' }}>
+                            {item.rating?.toFixed(1) || '4.7'}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            handleToggleWishlist(item.id);
+                          }}
+                          hitSlop={8}
+                        >
+                          <Heart
+                            color={isSaved ? '#EF4444' : colors.textMuted}
+                            fill={isSaved ? '#EF4444' : 'none'}
+                            size={16}
+                          />
+                        </Pressable>
                       </View>
                     </View>
 
@@ -462,12 +611,21 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                 borderColor: colors.border,
               }}
             >
-              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary, flex: 1 }} numberOfLines={1}>
                 {activeProduct.sku} · Details
               </Text>
-              <Pressable onPress={() => setActiveProduct(null)} style={{ padding: 4 }}>
-                <X color={colors.textPrimary} size={22} />
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Pressable onPress={() => handleToggleWishlist(activeProduct.id)} style={{ padding: 4 }}>
+                  <Heart
+                    color={wishlistIds.includes(activeProduct.id) ? '#EF4444' : colors.textMuted}
+                    fill={wishlistIds.includes(activeProduct.id) ? '#EF4444' : 'none'}
+                    size={21}
+                  />
+                </Pressable>
+                <Pressable onPress={() => setActiveProduct(null)} style={{ padding: 4 }}>
+                  <X color={colors.textPrimary} size={22} />
+                </Pressable>
+              </View>
             </View>
 
             <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 16 }}>
@@ -569,6 +727,100 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                     </Text>
                   </View>
                 ))}
+              </View>
+
+              {/* Customer Reviews synced with Website */}
+              <View
+                style={{
+                  backgroundColor: colors.card,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 12,
+                  padding: 14,
+                  gap: 10,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>
+                  Customer Reviews ({reviews.length})
+                </Text>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ fontSize: 12, color: colors.textMuted }}>Your Rating:</Text>
+                  <View style={{ flexDirection: 'row', gap: 4 }}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Pressable key={star} onPress={() => setReviewRating(star)} style={{ padding: 2 }}>
+                        <Star
+                          color="#F59E0B"
+                          fill={star <= reviewRating ? '#F59E0B' : 'none'}
+                          size={18}
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+
+                <TextInput
+                  value={reviewComment}
+                  onChangeText={setReviewComment}
+                  placeholder="Share product performance or installation review..."
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  style={{
+                    backgroundColor: colors.surfaceAlt,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 9,
+                    padding: 10,
+                    color: colors.textPrimary,
+                    minHeight: 60,
+                    textAlignVertical: 'top',
+                  }}
+                />
+                <Pressable
+                  disabled={submittingReview}
+                  onPress={handlePostReview}
+                  style={{
+                    backgroundColor: colors.navy,
+                    paddingVertical: 10,
+                    borderRadius: 9,
+                    alignItems: 'center',
+                    opacity: submittingReview ? 0.6 : 1,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
+                    {submittingReview ? 'Posting...' : 'Post Review'}
+                  </Text>
+                </Pressable>
+
+                {reviews.length === 0 ? (
+                  <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                    No reviews yet. Be the first verified customer to review this model.
+                  </Text>
+                ) : (
+                  reviews.map((rev) => (
+                    <View
+                      key={rev.id}
+                      style={{
+                        borderTopWidth: 1,
+                        borderColor: colors.border,
+                        paddingTop: 8,
+                        gap: 3,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                          {rev.userName}
+                        </Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#F59E0B' }}>
+                          {'★'.repeat(Math.max(1, Math.min(5, rev.rating)))}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 12, color: colors.textSecondary, lineHeight: 17 }}>
+                        {rev.comment}
+                      </Text>
+                    </View>
+                  ))
+                )}
               </View>
             </ScrollView>
 
@@ -675,6 +927,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
     customerCart,
     updateCustomerCartQty,
     clearCustomerCart,
+    coupons,
     appliedReferral,
     firebaseUser,
     userProfile,
@@ -704,18 +957,27 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
 
   const [razorpayModal, setRazorpayModal] = useState<MobileRazorpaySession | null>(null);
 
+  const availableCoupons = useMemo(
+    () =>
+      coupons.filter(
+        (c) =>
+          (c as { isActive?: boolean }).isActive !== false &&
+          (c.applicableRole === 'all' || c.applicableRole === 'customer')
+      ),
+    [coupons]
+  );
+
   const subtotal = customerCart.reduce((sum, item) => sum + item.product.retailPrice * item.quantity, 0);
   const deliveryFee = subtotal === 0 || subtotal >= 5000 ? 0 : 199;
 
   const couponDiscount = useMemo(() => {
     if (!appliedCoupon) return 0;
-    const match = MOBILE_COUPONS.find(
-      (c) => c.code === appliedCoupon && (c.applicableRole === 'all' || c.applicableRole === 'customer')
-    );
+    const match = availableCoupons.find((c) => c.code === appliedCoupon);
     if (!match || subtotal < match.minOrderAmount) return 0;
     const raw = match.discountType === 'percentage' ? (subtotal * match.discountValue) / 100 : match.discountValue;
-    return Math.min(match.maxDiscount, Math.round(raw));
-  }, [appliedCoupon, subtotal]);
+    const capped = match.maxDiscount && match.maxDiscount > 0 ? Math.min(match.maxDiscount, Math.round(raw)) : Math.round(raw);
+    return capped;
+  }, [appliedCoupon, availableCoupons, subtotal]);
 
   const referralDiscount = appliedReferral && subtotal >= 1000 ? 250 : 0;
   const discountAmount = couponDiscount + referralDiscount;
@@ -723,11 +985,10 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
 
   const applyCoupon = () => {
     const code = couponInput.trim().toUpperCase();
-    const match = MOBILE_COUPONS.find(
-      (c) => c.code === code && (c.applicableRole === 'all' || c.applicableRole === 'customer')
-    );
+    const match = availableCoupons.find((c) => c.code === code);
     if (!match) {
-      Alert.alert('Invalid Coupon', 'Try AQUA10 (10% off above Rs 2,000) or PURE500 (Rs 500 off above Rs 5,000).');
+      const suggestions = availableCoupons.map((c) => c.code).slice(0, 3).join(', ');
+      Alert.alert('Invalid Coupon', suggestions ? `Active promo codes: ${suggestions}` : 'No matching active coupon found.');
       return;
     }
     if (subtotal < match.minOrderAmount) {
@@ -1028,6 +1289,28 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
                 <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Apply</Text>
               </Pressable>
             </View>
+            {availableCoupons.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {availableCoupons.map((c) => (
+                  <Pressable
+                    key={c.code}
+                    onPress={() => setCouponInput(c.code)}
+                    style={{
+                      backgroundColor: appliedCoupon === c.code ? colors.aquaSoft : colors.surfaceAlt,
+                      borderWidth: 1,
+                      borderColor: appliedCoupon === c.code ? colors.aqua : colors.border,
+                      borderRadius: 7,
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: appliedCoupon === c.code ? colors.aqua : colors.textSecondary }}>
+                      {c.code} · {c.discountType === 'percentage' ? `${c.discountValue}% off` : `₹${c.discountValue} off`}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
             {referralDiscount > 0 && (
               <Text style={{ fontSize: 12, color: colors.success, fontWeight: '600' }}>
                 Referral bonus active ({appliedReferral}): -₹250
@@ -1632,11 +1915,10 @@ export const CustomerOrdersScreen: React.FC = () => {
 
 export const CustomerAccountScreen: React.FC<{
   onSwitchToDealer: () => void;
-  onSwitchToAdmin: () => void;
-}> = ({ onSwitchToDealer, onSwitchToAdmin }) => {
+}> = ({ onSwitchToDealer }) => {
   const {
     firebaseUser,
-    isAdmin,
+    notifications,
     refreshAuthUser,
     darkMode,
     toggleDarkMode,
@@ -1884,56 +2166,54 @@ export const CustomerAccountScreen: React.FC<{
           </View>
         )}
 
-        {/* Admin Panel Entry Point */}
-        {isAdmin ? (
-          <View
-            style={{
-              backgroundColor: '#0B1F3A',
-              borderWidth: 1,
-              borderColor: '#38BDF8',
-              borderRadius: 14,
-              padding: 16,
-              gap: 10,
-            }}
-          >
+        {/* Live Store Announcements & Order Alerts */}
+        <View
+          style={{
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 12,
+            padding: 14,
+            gap: 10,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Shield color="#FCD34D" size={20} />
-              <Text style={{ fontSize: 16, fontWeight: '800', color: '#FFFFFF' }}>Admin Control Panel</Text>
+              <Bell color={colors.aqua} size={18} />
+              <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>
+                Store Updates & Alerts
+              </Text>
             </View>
-            <Text style={{ fontSize: 12, color: '#CBD5E1', lineHeight: 18 }}>
-              Edit product prices & stock, manage customer/dealer orders, approve dealers, and assign service visits directly from Android.
-            </Text>
-            <Pressable
-              onPress={onSwitchToAdmin}
-              style={{
-                backgroundColor: '#0284C7',
-                paddingVertical: 13,
-                borderRadius: 10,
-                alignItems: 'center',
-              }}
-            >
-              <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }}>Open Admin Panel</Text>
-            </Pressable>
+            {notifications.length > 0 && (
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.aqua }}>
+                {notifications.length} live
+              </Text>
+            )}
           </View>
-        ) : (
-          <View
-            style={{
-              backgroundColor: colors.surfaceAlt,
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: 12,
-              padding: 12,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 10,
-            }}
-          >
-            <Shield color={colors.textMuted} size={18} />
-            <Text style={{ flex: 1, fontSize: 12, color: colors.textMuted, lineHeight: 17 }}>
-              Store Owner Admin Panel unlocks here automatically after signing in with verified admin email (madhavand734@gmail.com).
+          {notifications.length === 0 ? (
+            <Text style={{ fontSize: 12, color: colors.textMuted, lineHeight: 17 }}>
+              {firebaseUser
+                ? 'No store notifications yet. Order updates and seasonal promos appear here automatically.'
+                : 'Sign in above to receive live order updates and store announcements.'}
             </Text>
-          </View>
-        )}
+          ) : (
+            notifications.slice(0, 5).map((n) => (
+              <Pressable
+                key={n.id}
+                onPress={() => markMobileNotificationRead(n.id)}
+                style={{
+                  backgroundColor: n.isRead ? colors.surfaceAlt : colors.aquaSoft,
+                  borderRadius: 9,
+                  padding: 10,
+                  gap: 3,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{n.title}</Text>
+                <Text style={{ fontSize: 12, color: colors.textSecondary, lineHeight: 17 }}>{n.body}</Text>
+              </Pressable>
+            ))
+          )}
+        </View>
 
         {/* Referral System */}
         <View

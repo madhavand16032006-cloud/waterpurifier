@@ -31,6 +31,7 @@ import { useApp } from '../../context/AppContext';
 import { ASSET_IMAGES } from '../../data/seedProducts';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../firebase';
 import {
+  adminDeleteBanner,
   adminDeleteCoupon,
   adminDeleteProduct,
   adminSaveBanner,
@@ -613,6 +614,15 @@ export const AdminDashboard: React.FC = () => {
                     <option value={ASSET_IMAGES.tankFaucet}>Studio: RO Tank &amp; Steel Faucet</option>
                     <option value={ASSET_IMAGES.tdsMeter}>Studio: Digital TDS Meter</option>
                   </select>
+                  <input
+                    type="url"
+                    value={editingProduct.imageUrl}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, imageUrl: e.target.value })
+                    }
+                    placeholder="Or paste https:// product image URL..."
+                    className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+                  />
                 </div>
 
                 <div className="flex gap-2">
@@ -1230,9 +1240,41 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="space-y-2">
                 {banners.map((b) => (
-                  <div key={b.id} className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs">
-                    <p className="font-semibold text-slate-900">{b.title}</p>
-                    <p className="text-slate-500 mt-0.5">Audience: {b.audience} · {b.isActive ? 'Active' : 'Inactive'}</p>
+                  <div key={b.id} className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex justify-between items-center gap-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">{b.title}</p>
+                      <p className="text-slate-500 mt-0.5">Audience: {b.audience} · {b.isActive ? 'Active' : 'Inactive'}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await adminSaveBanner({ ...b, isActive: !b.isActive }, false);
+                            showToast(`Banner "${b.title}" ${!b.isActive ? 'activated' : 'hidden'}`, 'success');
+                          } catch (err) {
+                            showToast(err instanceof Error ? err.message : 'Unable to update banner', 'error');
+                          }
+                        }}
+                        className="underline text-[#0284C7]"
+                      >
+                        {b.isActive ? 'Hide' : 'Show'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await adminDeleteBanner(b.id, b.title);
+                            showToast(`Banner "${b.title}" deleted`, 'info');
+                          } catch (err) {
+                            showToast(err instanceof Error ? err.message : 'Unable to delete banner', 'error');
+                          }
+                        }}
+                        className="text-red-600 hover:underline"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

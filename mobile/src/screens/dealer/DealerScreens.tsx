@@ -23,7 +23,6 @@ import {
   type MobileRazorpaySession,
 } from '../../components/RazorpayCheckoutModal';
 import { useMobileApp } from '../../context/MobileAppContext';
-import { MOBILE_COUPONS } from '../../data/catalog';
 import {
   auth,
   db,
@@ -42,6 +41,8 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
     dealerProfile,
     refreshAuthUser,
     products,
+    banners,
+    coupons,
     dealerCart,
     addToDealerCart,
     updateDealerCartQty,
@@ -153,16 +154,30 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
     return products.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
   }, [products, search]);
 
+  const dealerBanners = useMemo(
+    () => banners.filter((b) => b.isActive !== false && (b.audience === 'all' || b.audience === 'dealer')),
+    [banners]
+  );
+
+  const dealerCoupons = useMemo(
+    () =>
+      coupons.filter(
+        (c) =>
+          (c as { isActive?: boolean }).isActive !== false &&
+          (c.applicableRole === 'all' || c.applicableRole === 'dealer')
+      ),
+    [coupons]
+  );
+
   const subtotal = dealerCart.reduce((acc, item) => acc + item.product.wholesalePrice * item.quantity, 0);
   const discountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
-    const match = MOBILE_COUPONS.find(
-      (c) => c.code === appliedCoupon && (c.applicableRole === 'all' || c.applicableRole === 'dealer')
-    );
+    const match = dealerCoupons.find((c) => c.code === appliedCoupon);
     if (!match || subtotal < match.minOrderAmount) return 0;
     const raw = match.discountType === 'percentage' ? (subtotal * match.discountValue) / 100 : match.discountValue;
-    return Math.min(match.maxDiscount, Math.round(raw));
-  }, [appliedCoupon, subtotal]);
+    const capped = match.maxDiscount && match.maxDiscount > 0 ? Math.min(match.maxDiscount, Math.round(raw)) : Math.round(raw);
+    return capped;
+  }, [appliedCoupon, dealerCoupons, subtotal]);
   const totalAmount = Math.max(1, subtotal - discountAmount);
 
   const finalizeDealerOrder = async (paymentInfo?: {
@@ -497,6 +512,35 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
             data={filteredProducts}
             keyExtractor={(p) => p.id}
             contentContainerStyle={{ padding: SPACING.md, gap: 12 }}
+            ListHeaderComponent={
+              dealerBanners.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 4 }}>
+                  {dealerBanners.map((b) => (
+                    <View
+                      key={b.id}
+                      style={{
+                        width: 270,
+                        backgroundColor: '#0B1F3A',
+                        borderRadius: 12,
+                        padding: 12,
+                        gap: 4,
+                        borderWidth: 1,
+                        borderColor: '#1E3A5F',
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 14 }} numberOfLines={1}>
+                        {b.title}
+                      </Text>
+                      {b.subtitle ? (
+                        <Text style={{ color: '#CBD5E1', fontSize: 12 }} numberOfLines={2}>
+                          {b.subtitle}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ))}
+                </ScrollView>
+              ) : null
+            }
             renderItem={({ item }) => {
               const marginPct = Math.round(((item.retailPrice - item.wholesalePrice) / item.retailPrice) * 100);
               return (
@@ -602,18 +646,49 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                   <Pressable
                     onPress={() => {
                       const code = couponInput.trim().toUpperCase();
-                      if (code === 'DEALERBULK15' && subtotal >= 50000) {
-                        setAppliedCoupon(code);
-                        Alert.alert('Bulk Coupon Applied', '15% wholesale discount unlocked!');
-                      } else {
-                        Alert.alert('Coupon Requirements', 'DEALERBULK15 requires Rs 50,000+ wholesale subtotal.');
+                      const match = dealerCoupons.find((c) => c.code === code);
+                      if (!match) {
+                        const list = dealerCoupons.map((c) => c.code).join(', ');
+                        Alert.alert('Invalid Coupon', list ? `Active B2B coupons: ${list}` : 'No active B2B coupon matches.');
+                        return;
                       }
+                      if (subtotal < match.minOrderAmount) {
+                        Alert.alert(
+                          'Coupon Requirements',
+                          `${code} requires Rs ${match.minOrderAmount.toLocaleString('en-IN')}+ wholesale subtotal.`
+                        );
+                        return;
+                      }
+                      setAppliedCoupon(code);
+                      Alert.alert('Bulk Coupon Applied', `${code} wholesale discount unlocked!`);
                     }}
                     style={{ backgroundColor: colors.navy, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 9 }}
                   >
                     <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Apply</Text>
                   </Pressable>
                 </View>
+                {dealerCoupons.length > 0 && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {dealerCoupons.map((c) => (
+                      <Pressable
+                        key={c.code}
+                        onPress={() => setCouponInput(c.code)}
+                        style={{
+                          backgroundColor: appliedCoupon === c.code ? colors.aquaSoft : colors.surfaceAlt,
+                          borderWidth: 1,
+                          borderColor: appliedCoupon === c.code ? colors.aqua : colors.border,
+                          borderRadius: 7,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: appliedCoupon === c.code ? colors.aqua : colors.textSecondary }}>
+                          {c.code} · {c.discountType === 'percentage' ? `${c.discountValue}% off` : `₹${c.discountValue} off`}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
 
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   {(['razorpay', 'cod'] as const).map((m) => (

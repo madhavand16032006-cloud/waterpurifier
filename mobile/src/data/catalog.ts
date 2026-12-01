@@ -310,11 +310,13 @@ export function resolveMobileProductVisual(
   const matched = product.sku ? CATALOG_BY_SKU.get(product.sku) : undefined;
   const override = product.sku ? SKU_VISUAL_OVERRIDES[product.sku] : undefined;
   const urlKey = resolveImageKeyFromUrl(product.imageUrl);
+  const resolvedKey = urlKey || override?.imageKey || product.imageKey || matched?.imageKey || 'countertopRo';
+  const useOverrideCrop = Boolean(override && (!urlKey || !override.imageKey || urlKey === override.imageKey));
   return {
-    imageKey: urlKey || override?.imageKey || product.imageKey || matched?.imageKey || 'countertopRo',
-    focusX: override?.focusX ?? 0.5,
-    focusY: override?.focusY ?? 0.5,
-    scale: override?.scale ?? 1.0,
+    imageKey: resolvedKey,
+    focusX: useOverrideCrop ? (override?.focusX ?? 0.5) : 0.5,
+    focusY: useOverrideCrop ? (override?.focusY ?? 0.5) : 0.5,
+    scale: useOverrideCrop ? (override?.scale ?? 1.0) : 1.0,
     backdropLight: override?.backdropLight ?? '#EEF4FA',
     backdropDark: override?.backdropDark ?? '#162235',
   };

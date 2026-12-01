@@ -1,0 +1,150 @@
+{
+  "name": "AquaPure Daily AI Product -> Instagram + WAHA WhatsApp Status",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "schedule-daily-9am",
+      "name": "Daily 9 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://firestore.googleapis.com/v1/projects/ungoogly-surfer-g4cnq/databases/ai-studio-d1db6c76-8021-4ec5-a52c-6c98e3c2e6e4/documents/products?pageSize=60",
+        "options": {}
+      },
+      "id": "fetch-firestore-products",
+      "name": "Fetch Products from Firestore",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = $input.first().json.documents || [];\nconst published = docs.filter(d => d.fields?.isPublished?.booleanValue !== false);\nconst list = published.length ? published : docs;\nconst now = new Date();\nconst start = new Date(now.getFullYear(), 0, 0);\nconst dayOfYear = Math.floor((now - start) / 86400000);\nconst chosen = list[dayOfYear % Math.max(1, list.length)] || {};\nconst f = chosen.fields || {};\nconst name = f.name?.stringValue || 'AquaPure Horizon Pro 8-Stage RO+UV+Alkaline';\nconst sku = f.sku?.stringValue || 'AP-RO-101';\nconst price = f.retailPrice?.integerValue || f.retailPrice?.doubleValue || 18490;\nconst desc = f.description?.stringValue || 'Advanced multi-stage water purification for pure, mineral-rich hydration.';\nconst imagePrompt = `Ultra-realistic commercial product photography of ${name}, sleek modern water purifier on a clean marble kitchen countertop with pure crystal water droplets, studio lighting, 4k`;\nreturn [{ json: { name, sku, price, desc, imagePrompt, dayOfYear } }];"
+      },
+      "id": "pick-daily-product",
+      "name": "Pick 1 Rotating Daily Product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: `Write a crisp, high-converting Instagram post caption (under 90 words) and 8 relevant hashtags for this water purifier:\\nProduct: ${$json.name}\\nSKU: ${$json.sku}\\nPrice: INR ${$json.price}\\nDetails: ${$json.desc}` }] }] }) }}",
+        "options": {}
+      },
+      "id": "gemini-caption",
+      "name": "Gemini AI Caption + Hashtags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const product = $('Pick 1 Rotating Daily Product').first().json;\nconst caption = $input.first().json?.candidates?.[0]?.content?.parts?.[0]?.text || `Pure water every day with ${product.name} at INR ${product.price}. #AquaPure #WaterPurifier #CleanWater #ROPurifier`;\nconst hfPrompt = encodeURIComponent(product.imagePrompt);\nconst generatedImageUrl = `https://image.pollinations.ai/prompt/${hfPrompt}?width=1080&height=1080&nologo=true`;\nreturn [{ json: { ...product, caption, generatedImageUrl } }];"
+      },
+      "id": "format-post-payload",
+      "name": "Build Post + AI Image URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "image_url", "value": "={{ $json.generatedImageUrl }}" },
+            { "name": "caption", "value": "={{ $json.caption }}" },
+            { "name": "access_token", "value": "={{ $env.META_ACCESS_TOKEN }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ig-create-media",
+      "name": "Instagram Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1340, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media_publish",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "creation_id", "value": "={{ $json.id }}" },
+            { "name": "access_token", "value": "={{ $env.META_ACCESS_TOKEN }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ig-publish-media",
+      "name": "Instagram Publish Daily Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1580, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/default/status/image",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ file: { mimetype: 'image/jpeg', url: $('Build Post + AI Image URL').first().json.generatedImageUrl }, caption: $('Build Post + AI Image URL').first().json.caption }) }}",
+        "options": {}
+      },
+      "id": "waha-whatsapp-status",
+      "name": "WAHA Post WhatsApp Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1340, 420]
+    }
+  ],
+  "connections": {
+    "Daily 9 AM Trigger": {
+      "main": [[{ "node": "Fetch Products from Firestore", "type": "main", "index": 0 }]]
+    },
+    "Fetch Products from Firestore": {
+      "main": [[{ "node": "Pick 1 Rotating Daily Product", "type": "main", "index": 0 }]]
+    },
+    "Pick 1 Rotating Daily Product": {
+      "main": [[{ "node": "Gemini AI Caption + Hashtags", "type": "main", "index": 0 }]]
+    },
+    "Gemini AI Caption + Hashtags": {
+      "main": [[{ "node": "Build Post + AI Image URL", "type": "main", "index": 0 }]]
+    },
+    "Build Post + AI Image URL": {
+      "main": [
+        [
+          { "node": "Instagram Create Media Container", "type": "main", "index": 0 },
+          { "node": "WAHA Post WhatsApp Status", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Instagram Create Media Container": {
+      "main": [[{ "node": "Instagram Publish Daily Post", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
