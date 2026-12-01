@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Package, ShoppingCart, User, Wrench } from 'lucide-react-native';
 import { useMobileApp } from '../context/MobileAppContext';
 import {
@@ -17,6 +18,7 @@ const Tab = createBottomTabNavigator();
 
 export const RootNavigator: React.FC = () => {
   const { customerCart, colors } = useMobileApp();
+  const insets = useSafeAreaInsets();
   const [onboarded, setOnboarded] = useState(false);
   const [dealerMode, setDealerMode] = useState(false);
 
@@ -41,6 +43,8 @@ export const RootNavigator: React.FC = () => {
     return <DealerWholesaleScreen onBackToCustomer={() => setDealerMode(false)} />;
   }
 
+  const bottomPad = Math.max(insets.bottom, 8);
+
   return (
     <NavigationContainer>
       <Tab.Navigator
@@ -48,9 +52,16 @@ export const RootNavigator: React.FC = () => {
           headerShown: false,
           tabBarActiveTintColor: colors.aqua,
           tabBarInactiveTintColor: colors.textMuted,
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontWeight: '600',
+          },
           tabBarStyle: {
             backgroundColor: colors.card,
             borderTopColor: colors.border,
+            height: 56 + bottomPad,
+            paddingTop: 6,
+            paddingBottom: bottomPad,
           },
         }}
       >

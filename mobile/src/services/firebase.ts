@@ -5,19 +5,32 @@ import {
   getDoc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
   serverTimestamp,
   setDoc,
   updateDoc,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+let firestoreInstance: Firestore;
+try {
+  firestoreInstance = initializeFirestore(
+    app,
+    { experimentalForceLongPolling: true },
+    firebaseConfig.firestoreDatabaseId
+  );
+} catch {
+  firestoreInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
+export const db = firestoreInstance;
 export const auth = getAuth(app);
 
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL ||
-  'https://ais-pre-xfzrgw46vsfhrd2lc2ul74-614920855674.asia-southeast1.run.app';
+  process.env.EXPO_PUBLIC_API_URL || 'https://waterpurifier-hazel.vercel.app';
 
 export enum OperationType {
   CREATE = 'create',

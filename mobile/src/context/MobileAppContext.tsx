@@ -49,6 +49,7 @@ const MobileAppContext = createContext<MobileAppContextValue | undefined>(undefi
 export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [darkMode, setDarkMode] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [, setAuthTick] = useState(0);
   const [userProfile, setUserProfile] = useState<MobileUserProfile | null>(null);
   const [dealerProfile, setDealerProfile] = useState<MobileDealerProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -97,6 +98,7 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
+      setAuthTick((t) => t + 1);
       if (unsubDealer) {
         unsubDealer();
         unsubDealer = undefined;
@@ -142,10 +144,10 @@ export const MobileAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const current = auth.currentUser;
     if (!current) return;
     await current.reload();
-    const updated = auth.currentUser;
-    setFirebaseUser(updated ? ({ ...updated } as User) : null);
-    if (updated) {
-      const profile = await ensureMobileUserProfile(updated);
+    setFirebaseUser(auth.currentUser);
+    setAuthTick((t) => t + 1);
+    if (auth.currentUser) {
+      const profile = await ensureMobileUserProfile(auth.currentUser);
       setUserProfile(profile);
     }
   }, []);

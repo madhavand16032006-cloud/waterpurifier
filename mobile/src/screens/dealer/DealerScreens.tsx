@@ -2,10 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Image,
   Modal,
   Pressable,
-  SafeAreaView,
   ScrollView,
   Text,
   TextInput,
@@ -14,13 +12,15 @@ import {
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   updateProfile,
 } from 'firebase/auth';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Briefcase, Minus, PackageCheck, Plus, Search, ShoppingBag, Trash2 } from 'lucide-react-native';
+import { ProductVisualFrame, ScreenContainer } from '../../components/MobileUI';
 import { useMobileApp } from '../../context/MobileAppContext';
-import { MOBILE_COUPONS, resolveMobileProductGallery } from '../../data/catalog';
+import { MOBILE_COUPONS } from '../../data/catalog';
 import {
   auth,
   db,
@@ -47,6 +47,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
     addToDealerCart,
     updateDealerCartQty,
     clearDealerCart,
+    darkMode,
     colors,
   } = useMobileApp();
 
@@ -222,14 +223,14 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
 
   if (!firebaseUser) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <ScreenContainer backgroundColor={colors.card}>
         <View style={{ padding: SPACING.md, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>Dealer B2B Login</Text>
           <Pressable onPress={onBackToCustomer}>
             <Text style={{ color: colors.aqua, fontWeight: '700' }}>Customer App</Text>
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
+        <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
           <View style={{ backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Briefcase color={colors.aqua} size={20} />
@@ -282,22 +283,40 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
                 {authBusy ? 'Signing In...' : authMode === 'login' ? 'Sign In to Dealer Portal' : 'Register Dealer Account'}
               </Text>
             </Pressable>
+            {authMode === 'login' && (
+              <Pressable
+                onPress={() => {
+                  if (!email.trim()) {
+                    Alert.alert('Enter Email', 'Type your dealer email above first, then tap Forgot / Set Password.');
+                    return;
+                  }
+                  sendPasswordResetEmail(auth, email.trim())
+                    .then(() => Alert.alert('Password Email Sent', `Check ${email.trim()} to set or reset your password.`))
+                    .catch((e) => Alert.alert('Reset Failed', e instanceof Error ? e.message : 'Unable to send reset email'));
+                }}
+                style={{ alignItems: 'center', paddingVertical: 6 }}
+              >
+                <Text style={{ color: colors.aqua, fontSize: 12, fontWeight: '600' }}>
+                  Forgot Password / Set Password for Google Email?
+                </Text>
+              </Pressable>
+            )}
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </ScreenContainer>
     );
   }
 
   if (!dealerProfile) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+      <ScreenContainer backgroundColor={colors.card}>
         <View style={{ padding: SPACING.md, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>Apply as Authorized Dealer</Text>
           <Pressable onPress={onBackToCustomer}>
             <Text style={{ color: colors.aqua, fontWeight: '700' }}>Customer App</Text>
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 10 }}>
+        <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 10 }}>
           {!firebaseUser.emailVerified && (
             <View style={{ backgroundColor: colors.warningSoft, padding: 12, borderRadius: 10, gap: 8 }}>
               <Text style={{ color: colors.warning, fontWeight: '700', fontSize: 13 }}>
@@ -339,13 +358,13 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
             </Pressable>
           </View>
         </ScrollView>
-      </SafeAreaView>
+      </ScreenContainer>
     );
   }
 
   if (dealerProfile.status !== 'approved') {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas, justifyContent: 'center', padding: SPACING.lg }}>
+      <ScreenContainer backgroundColor={colors.canvas} style={{ justifyContent: 'center', paddingHorizontal: SPACING.lg }}>
         <View style={{ padding: SPACING.lg, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, gap: 12 }}>
           <Text style={{ fontSize: 19, fontWeight: '800', color: colors.navy }}>Dealer Verification Gate</Text>
           <Text style={{ fontSize: 14, color: colors.textSecondary, lineHeight: 20 }}>
@@ -357,12 +376,12 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
             <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Return to Customer App</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+      </ScreenContainer>
     );
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <ScreenContainer backgroundColor={colors.card}>
       <View style={{ padding: SPACING.md, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border, gap: 10 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View>
@@ -401,6 +420,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
         </View>
       </View>
 
+      <View style={{ flex: 1, backgroundColor: colors.canvas }}>
       {tab === 'catalog' && (
         <View style={{ flex: 1 }}>
           <View style={{ paddingHorizontal: SPACING.md, paddingTop: 10 }}>
@@ -423,10 +443,12 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
               const marginPct = Math.round(((item.retailPrice - item.wholesalePrice) / item.retailPrice) * 100);
               return (
                 <View style={{ flexDirection: 'row', gap: 12, padding: 12, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
-                  <Image
-                    source={resolveMobileProductGallery(item)[0]}
-                    style={{ width: 82, height: 82, borderRadius: 10 }}
-                    resizeMode="cover"
+                  <ProductVisualFrame
+                    product={item}
+                    width={82}
+                    height={82}
+                    borderRadius={10}
+                    darkMode={darkMode}
                   />
                   <View style={{ flex: 1, gap: 4 }}>
                     <Text style={{ fontSize: 11, color: colors.textMuted }}>
@@ -471,7 +493,13 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
             <>
               {dealerCart.map((c) => (
                 <View key={c.product.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}>
-                  <Image source={resolveMobileProductGallery(c.product)[0]} style={{ width: 54, height: 54, borderRadius: 8 }} />
+                  <ProductVisualFrame
+                    product={c.product}
+                    width={54}
+                    height={54}
+                    borderRadius={8}
+                    darkMode={darkMode}
+                  />
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={{ fontWeight: '700', color: colors.textPrimary }}>{c.product.name}</Text>
                     <Text style={{ fontSize: 12, color: colors.aqua, fontWeight: '700' }}>
@@ -583,6 +611,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
           )}
         </ScrollView>
       )}
+      </View>
 
       <Modal visible={Boolean(razorpayModal)} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
@@ -613,6 +642,6 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };

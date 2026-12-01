@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -6,7 +6,6 @@ import {
   Image,
   Modal,
   Pressable,
-  SafeAreaView,
   ScrollView,
   Share,
   StyleSheet,
@@ -15,9 +14,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ProductVisualFrame, ScreenContainer } from '../../components/MobileUI';
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -72,7 +74,7 @@ export const OnboardingScreen: React.FC<{
   onContinueCustomer: () => void;
   onContinueDealer: () => void;
 }> = ({ onContinueCustomer, onContinueDealer }) => (
-  <SafeAreaView style={onboardingStyles.container}>
+  <ScreenContainer backgroundColor="#0B1F3A" style={onboardingStyles.container}>
     <View style={onboardingStyles.body}>
       <View style={onboardingStyles.badge}>
         <Droplets color="#38BDF8" size={20} />
@@ -94,11 +96,11 @@ export const OnboardingScreen: React.FC<{
         </Pressable>
       </View>
     </View>
-  </SafeAreaView>
+  </ScreenContainer>
 );
 
 const onboardingStyles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0B1F3A', justifyContent: 'center', padding: SPACING.lg },
+  container: { justifyContent: 'center', paddingHorizontal: SPACING.lg },
   body: { gap: 18 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   brandMark: { color: '#38BDF8', fontSize: 18, fontWeight: '700' },
@@ -131,6 +133,20 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
   const [detailQty, setDetailQty] = useState(1);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxZoomed, setLightboxZoomed] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  const showAddedToast = (msg: string) => {
+    setToastMsg(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastMsg(null), 2400);
+  };
 
   const cartCount = customerCart.reduce((acc, item) => acc + item.quantity, 0);
 
@@ -157,26 +173,26 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
   const activeGallery = activeProduct ? resolveMobileProductGallery(activeProduct) : [];
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <ScreenContainer backgroundColor={colors.card} forTab>
       <View
         style={{
           backgroundColor: colors.card,
           paddingHorizontal: SPACING.md,
-          paddingTop: 12,
-          paddingBottom: 10,
+          paddingTop: 10,
+          paddingBottom: 12,
           borderBottomWidth: 1,
           borderColor: colors.border,
           gap: 10,
         }}
       >
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 20, fontWeight: '800', color: colors.navy }}>AquaPure Store</Text>
             <Text style={{ fontSize: 12, color: colors.textMuted }}>
               {filtered.length} of {products.length} purifiers & OEM spares
             </Text>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
             <Pressable
               onPress={toggleDarkMode}
               style={{
@@ -265,92 +281,143 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
         </ScrollView>
       </View>
 
-      {catalogLoading && products.length === 0 ? (
-        <ActivityIndicator size="large" color={colors.aqua} style={{ marginTop: 40 }} />
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={{ padding: SPACING.md, gap: 12 }}
-          ListEmptyComponent={
-            <View style={{ padding: 32, alignItems: 'center' }}>
-              <Text style={{ color: colors.textMuted, fontSize: 14 }}>No matching products found.</Text>
-            </View>
-          }
-          renderItem={({ item }) => {
-            const imgSrc = resolveMobileProductGallery(item)[0];
-            return (
-              <Pressable
-                onPress={() => openDetail(item)}
-                style={{
-                  flexDirection: 'row',
-                  gap: 12,
-                  backgroundColor: colors.card,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  borderRadius: 14,
-                  padding: 12,
-                }}
-              >
-                <Image
-                  source={imgSrc}
-                  style={{ width: 92, height: 92, borderRadius: 10, backgroundColor: colors.surfaceAlt }}
-                  resizeMode="cover"
-                />
-                <View style={{ flex: 1, justifyContent: 'space-between', gap: 4 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={{ fontSize: 11, color: colors.aqua, fontWeight: '700' }}>
-                      {item.sku}
+      <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+        {catalogLoading && products.length === 0 ? (
+          <ActivityIndicator size="large" color={colors.aqua} style={{ marginTop: 40 }} />
+        ) : (
+          <FlatList
+            data={filtered}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={{ padding: SPACING.md, gap: 12, paddingBottom: toastMsg ? 76 : SPACING.md }}
+            ListEmptyComponent={
+              <View style={{ padding: 32, alignItems: 'center' }}>
+                <Text style={{ color: colors.textMuted, fontSize: 14 }}>No matching products found.</Text>
+              </View>
+            }
+            renderItem={({ item }) => {
+              const highlightSpec =
+                item.specifications?.flowRate || item.specifications?.storageCapacity || item.categoryName;
+              return (
+                <Pressable
+                  onPress={() => openDetail(item)}
+                  style={{
+                    flexDirection: 'row',
+                    gap: 12,
+                    backgroundColor: colors.card,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: 14,
+                    padding: 12,
+                  }}
+                >
+                  <ProductVisualFrame
+                    product={item}
+                    width={96}
+                    height={96}
+                    borderRadius={11}
+                    darkMode={darkMode}
+                  />
+                  <View style={{ flex: 1, justifyContent: 'space-between', gap: 4 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                        <Text style={{ fontSize: 11, color: colors.aqua, fontWeight: '700' }}>
+                          {item.sku}
+                        </Text>
+                        {highlightSpec ? (
+                          <View
+                            style={{
+                              backgroundColor: colors.surfaceAlt,
+                              paddingHorizontal: 6,
+                              paddingVertical: 2,
+                              borderRadius: 5,
+                            }}
+                          >
+                            <Text numberOfLines={1} style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '600' }}>
+                              {highlightSpec}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                        <Star color="#F59E0B" fill="#F59E0B" size={12} />
+                        <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '600' }}>
+                          {item.rating?.toFixed(1) || '4.7'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text
+                      numberOfLines={2}
+                      style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary, lineHeight: 19 }}
+                    >
+                      {item.name}
                     </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                      <Star color="#F59E0B" fill="#F59E0B" size={12} />
-                      <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '600' }}>
-                        {item.rating?.toFixed(1) || '4.7'}
+
+                    <Text numberOfLines={1} style={{ fontSize: 11, color: colors.textMuted }}>
+                      {item.specifications?.purificationStages ? `${item.specifications.purificationStages} · ` : ''}
+                      {item.warrantyMonths} mo warranty
+                    </Text>
+
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: colors.navy }}>
+                        ₹{item.retailPrice.toLocaleString('en-IN')}
                       </Text>
+                      <Pressable
+                        onPress={() => {
+                          addToCustomerCart(item, 1);
+                          showAddedToast(`Added ${item.sku} to cart`);
+                        }}
+                        style={{
+                          backgroundColor: colors.aqua,
+                          paddingHorizontal: 13,
+                          paddingVertical: 7,
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>+ Add</Text>
+                      </Pressable>
                     </View>
                   </View>
+                </Pressable>
+              );
+            }}
+          />
+        )}
 
-                  <Text
-                    numberOfLines={2}
-                    style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary, lineHeight: 19 }}
-                  >
-                    {item.name}
-                  </Text>
-
-                  <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                    {item.warrantyMonths} mo warranty · {item.stockQty > 0 ? 'In Stock' : 'Out of Stock'}
-                  </Text>
-
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.navy }}>
-                      ₹{item.retailPrice.toLocaleString('en-IN')}
-                    </Text>
-                    <Pressable
-                      onPress={() => {
-                        addToCustomerCart(item, 1);
-                        Alert.alert('Added to Cart', `${item.name} added to your cart.`);
-                      }}
-                      style={{
-                        backgroundColor: colors.aqua,
-                        paddingHorizontal: 12,
-                        paddingVertical: 7,
-                        borderRadius: 8,
-                      }}
-                    >
-                      <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>+ Add</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </Pressable>
-            );
-          }}
-        />
-      )}
+        {toastMsg ? (
+          <Pressable
+            onPress={onGoToCart}
+            style={{
+              position: 'absolute',
+              left: SPACING.md,
+              right: SPACING.md,
+              bottom: 12,
+              backgroundColor: '#0B1F3A',
+              borderRadius: 12,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              elevation: 4,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <CheckCircle2 color="#2DD4BF" size={18} />
+              <Text numberOfLines={1} style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600', flex: 1 }}>
+                {toastMsg}
+              </Text>
+            </View>
+            <Text style={{ color: '#38BDF8', fontSize: 13, fontWeight: '700' }}>View Cart →</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       {/* Product Detail Modal + Image Lightbox */}
       <Modal visible={Boolean(activeProduct)} animationType="slide" onRequestClose={() => setActiveProduct(null)}>
-        {activeProduct && (
-          <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+        <SafeAreaProvider>
+          {activeProduct && (
+            <ScreenContainer backgroundColor={colors.card} insideModal>
             <View
               style={{
                 flexDirection: 'row',
@@ -370,12 +437,14 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
               </Pressable>
             </View>
 
-            <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 16 }}>
+            <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 16 }}>
               <Pressable onPress={() => { setLightboxZoomed(false); setLightboxOpen(true); }}>
-                <Image
-                  source={activeGallery[detailPhotoIdx] || activeGallery[0]}
-                  style={{ width: '100%', height: 260, borderRadius: 14, backgroundColor: colors.surfaceAlt }}
-                  resizeMode="cover"
+                <ProductVisualFrame
+                  product={activeProduct}
+                  height={260}
+                  borderRadius={14}
+                  darkMode={darkMode}
+                  photoIndex={detailPhotoIdx}
                 />
                 <View
                   style={{
@@ -397,7 +466,7 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
               </Pressable>
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                {activeGallery.map((src, idx) => (
+                {activeGallery.map((_, idx) => (
                   <Pressable
                     key={idx}
                     onPress={() => setDetailPhotoIdx(idx)}
@@ -408,7 +477,14 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                       overflow: 'hidden',
                     }}
                   >
-                    <Image source={src} style={{ width: 68, height: 68 }} resizeMode="cover" />
+                    <ProductVisualFrame
+                      product={activeProduct}
+                      width={68}
+                      height={68}
+                      borderRadius={8}
+                      darkMode={darkMode}
+                      photoIndex={idx}
+                    />
                   </Pressable>
                 ))}
               </View>
@@ -496,8 +572,8 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
               <Pressable
                 onPress={() => {
                   addToCustomerCart(activeProduct, detailQty);
+                  showAddedToast(`Added ${detailQty}x ${activeProduct.sku} to cart`);
                   setActiveProduct(null);
-                  Alert.alert('Added to Cart', `${detailQty}x ${activeProduct.name} added.`);
                 }}
                 style={{
                   flex: 1,
@@ -512,46 +588,49 @@ export const CustomerHomeScreen: React.FC<{ onGoToCart: () => void }> = ({ onGoT
                 </Text>
               </Pressable>
             </View>
-          </SafeAreaView>
+          </ScreenContainer>
         )}
+        </SafeAreaProvider>
       </Modal>
 
       {/* Lightbox Image Zoom Modal */}
       <Modal visible={lightboxOpen} transparent animationType="fade" onRequestClose={() => setLightboxOpen(false)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#020617' }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 }}>
-            <Pressable
-              onPress={() => setLightboxZoomed((z) => !z)}
-              style={{ backgroundColor: '#1E293B', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}
+        <SafeAreaProvider>
+          <ScreenContainer backgroundColor="#020617" insideModal>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16 }}>
+              <Pressable
+                onPress={() => setLightboxZoomed((z) => !z)}
+                style={{ backgroundColor: '#1E293B', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
+                  {lightboxZoomed ? 'Reset 1x View' : 'Zoom 2x Inspect'}
+                </Text>
+              </Pressable>
+              <Pressable onPress={() => setLightboxOpen(false)} style={{ padding: 8 }}>
+                <X color="#FFFFFF" size={24} />
+              </Pressable>
+            </View>
+            <ScrollView
+              contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}
+              maximumZoomScale={3}
+              minimumZoomScale={1}
+              horizontal={lightboxZoomed}
             >
-              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '600' }}>
-                {lightboxZoomed ? 'Reset 1x View' : 'Zoom 2x Inspect'}
-              </Text>
-            </Pressable>
-            <Pressable onPress={() => setLightboxOpen(false)} style={{ padding: 8 }}>
-              <X color="#FFFFFF" size={24} />
-            </Pressable>
-          </View>
-          <ScrollView
-            contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}
-            maximumZoomScale={3}
-            minimumZoomScale={1}
-            horizontal={lightboxZoomed}
-          >
-            {activeProduct && (
-              <Image
-                source={activeGallery[detailPhotoIdx] || activeGallery[0]}
-                style={{
-                  width: lightboxZoomed ? 640 : 340,
-                  height: lightboxZoomed ? 640 : 340,
-                }}
-                resizeMode="contain"
-              />
-            )}
-          </ScrollView>
-        </SafeAreaView>
+              {activeProduct && (
+                <Image
+                  source={activeGallery[detailPhotoIdx] || activeGallery[0]}
+                  style={{
+                    width: lightboxZoomed ? 640 : 340,
+                    height: lightboxZoomed ? 640 : 340,
+                  }}
+                  resizeMode="contain"
+                />
+              )}
+            </ScrollView>
+          </ScreenContainer>
+        </SafeAreaProvider>
       </Modal>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };
 
@@ -566,6 +645,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
     appliedReferral,
     firebaseUser,
     userProfile,
+    darkMode,
     colors,
   } = useMobileApp();
 
@@ -716,7 +796,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <ScreenContainer backgroundColor={colors.card} forTab>
       <View
         style={{
           backgroundColor: colors.card,
@@ -728,19 +808,20 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
         <Text style={{ fontSize: 20, fontWeight: '800', color: colors.navy }}>Cart & Checkout</Text>
       </View>
 
-      {customerCart.length === 0 ? (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 14 }}>
-          <ShoppingCart color={colors.textMuted} size={44} />
-          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary }}>Your cart is empty</Text>
-          <Pressable
-            onPress={onGoStore}
-            style={{ backgroundColor: colors.aqua, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 }}
-          >
-            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Browse 52+ Products</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
+      <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+        {customerCart.length === 0 ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 14 }}>
+            <ShoppingCart color={colors.textMuted} size={44} />
+            <Text style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary }}>Your cart is empty</Text>
+            <Pressable
+              onPress={onGoStore}
+              style={{ backgroundColor: colors.aqua, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10 }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Browse 52+ Products</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
           {customerCart.map((item) => (
             <View
               key={item.product.id}
@@ -755,10 +836,12 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
                 alignItems: 'center',
               }}
             >
-              <Image
-                source={resolveMobileProductGallery(item.product)[0]}
-                style={{ width: 60, height: 60, borderRadius: 8 }}
-                resizeMode="cover"
+              <ProductVisualFrame
+                product={item.product}
+                width={60}
+                height={60}
+                borderRadius={8}
+                darkMode={darkMode}
               />
               <View style={{ flex: 1, gap: 3 }}>
                 <Text numberOfLines={1} style={{ fontWeight: '700', color: colors.textPrimary, fontSize: 14 }}>
@@ -962,12 +1045,13 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
             </Pressable>
           </View>
         </ScrollView>
-      )}
+        )}
+      </View>
 
       {/* Razorpay Test Mode Checkout Sheet */}
       <Modal visible={Boolean(razorpayModal)} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 14 }}>
+          <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 32, gap: 14 }}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>
               Razorpay Test Mode Gateway
             </Text>
@@ -994,7 +1078,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };
 
@@ -1088,7 +1172,7 @@ export const ServiceMapScreen: React.FC = () => {
   `;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <ScreenContainer backgroundColor={colors.card} forTab>
       <View
         style={{
           backgroundColor: colors.card,
@@ -1118,10 +1202,12 @@ export const ServiceMapScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
+      <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
         <View style={{ height: 200, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }}>
           <WebView
             originWhitelist={['*']}
+            nestedScrollEnabled
+            applicationNameForUserAgent="AquaPureAndroid/1.0"
             source={{ html: osmHtml }}
             onMessage={(e) => {
               try {
@@ -1228,7 +1314,7 @@ export const ServiceMapScreen: React.FC = () => {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };
 
@@ -1267,7 +1353,7 @@ export const CustomerOrdersScreen: React.FC = () => {
   }, [uid]);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <ScreenContainer backgroundColor={colors.card} forTab>
       <View
         style={{
           backgroundColor: colors.card,
@@ -1278,7 +1364,7 @@ export const CustomerOrdersScreen: React.FC = () => {
       >
         <Text style={{ fontSize: 20, fontWeight: '800', color: colors.navy }}>Your Orders</Text>
       </View>
-      <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
+      <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 12 }}>
         {!uid ? (
           <Text style={{ color: colors.textMuted }}>Sign in from the Account tab to view your order history.</Text>
         ) : orders.length === 0 ? (
@@ -1339,7 +1425,7 @@ export const CustomerOrdersScreen: React.FC = () => {
           ))
         )}
       </ScrollView>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };
 
@@ -1395,7 +1481,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
+    <ScreenContainer backgroundColor={colors.card} forTab>
       <View
         style={{
           backgroundColor: colors.card,
@@ -1407,7 +1493,7 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
         <Text style={{ fontSize: 20, fontWeight: '800', color: colors.navy }}>Profile & Preferences</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
+      <ScrollView style={{ flex: 1, backgroundColor: colors.canvas }} contentContainerStyle={{ padding: SPACING.md, gap: 14 }}>
         {firebaseUser ? (
           <View
             style={{
@@ -1548,6 +1634,29 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
                 {busy ? 'Please wait...' : authMode === 'login' ? 'Sign In' : 'Sign Up & Verify Email'}
               </Text>
             </Pressable>
+            {authMode === 'login' && (
+              <Pressable
+                onPress={() => {
+                  if (!email.trim()) {
+                    Alert.alert('Enter Email', 'Type your email address above first, then tap Forgot / Set Password.');
+                    return;
+                  }
+                  sendPasswordResetEmail(auth, email.trim())
+                    .then(() =>
+                      Alert.alert(
+                        'Password Email Sent',
+                        `Check ${email.trim()} to set or reset your password (works for Google accounts too).`
+                      )
+                    )
+                    .catch((e) => Alert.alert('Reset Failed', e instanceof Error ? e.message : 'Unable to send reset email'));
+                }}
+                style={{ alignItems: 'center', paddingVertical: 6 }}
+              >
+                <Text style={{ color: colors.aqua, fontSize: 12, fontWeight: '600' }}>
+                  Forgot Password / First-time Google Email Password Setup?
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
 
@@ -1684,6 +1793,6 @@ export const CustomerAccountScreen: React.FC<{ onSwitchToDealer: () => void }> =
           </Text>
         </Pressable>
       </ScrollView>
-    </SafeAreaView>
+    </ScreenContainer>
   );
 };

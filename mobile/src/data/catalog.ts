@@ -202,7 +202,103 @@ export const MOBILE_CATALOG: MobileProduct[] = ROWS.map((r) => ({
 
 const CATALOG_BY_SKU = new Map<string, MobileProduct>(MOBILE_CATALOG.map((p) => [p.sku, p]));
 
-export function resolveMobileProductGallery(product: Partial<MobileProduct> & { sku?: string; imageUrl?: string }): ImageSourcePropType[] {
+export interface MobileProductVisual {
+  imageKey: ImageKey;
+  focusX: number;
+  focusY: number;
+  scale: number;
+  backdropLight: string;
+  backdropDark: string;
+}
+
+const SKU_VISUAL_OVERRIDES: Record<string, Partial<MobileProductVisual>> = {
+  // 1. RO Water Purifiers
+  'AP-RO-101': { focusX: 0.62, focusY: 0.46, scale: 1.06, backdropLight: '#E8F2FF', backdropDark: '#0F2542' },
+  'AP-RO-102': { focusX: 0.5, focusY: 0.5, scale: 1.0, backdropLight: '#F9EFE6', backdropDark: '#261D17' },
+  'AP-RO-103': { focusX: 0.5, focusY: 0.5, scale: 1.0, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+  'AP-RO-104': { focusX: 0.6, focusY: 0.48, scale: 1.15, backdropLight: '#EAF4FF', backdropDark: '#10243E' },
+  'AP-RO-105': { focusX: 0.48, focusY: 0.5, scale: 1.05, backdropLight: '#E6F5FE', backdropDark: '#0E243C' },
+  'AP-RO-106': { focusX: 0.54, focusY: 0.56, scale: 1.04, backdropLight: '#E5FAFC', backdropDark: '#0E2636' },
+  'AP-RO-107': { focusX: 0.42, focusY: 0.44, scale: 1.26, backdropLight: '#FFF2E2', backdropDark: '#2B1F16' },
+  'AP-RO-108': { focusX: 0.73, focusY: 0.36, scale: 1.42, backdropLight: '#EEF2F6', backdropDark: '#162032' },
+
+  // 2. UV & UF Purifiers
+  'AP-UV-201': { focusX: 0.5, focusY: 0.5, scale: 1.0, backdropLight: '#E8F2FF', backdropDark: '#10233D' },
+  'AP-UV-202': { focusX: 0.6, focusY: 0.5, scale: 1.25, backdropLight: '#EEF0FF', backdropDark: '#1B1E38' },
+  'AP-UV-203': { focusX: 0.5, focusY: 0.6, scale: 1.24, backdropLight: '#E5F6FF', backdropDark: '#0F253A' },
+  'AP-UV-204': { focusX: 0.47, focusY: 0.42, scale: 1.12, backdropLight: '#E9EEFD', backdropDark: '#142038' },
+  'AP-UV-205': { focusX: 0.5, focusY: 0.5, scale: 1.0, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+  'AP-UV-206': { focusX: 0.62, focusY: 0.54, scale: 1.2, backdropLight: '#FBF1DA', backdropDark: '#262015' },
+
+  // 3. Commercial RO Systems
+  'AP-COM-301': { focusX: 0.5, focusY: 0.5, scale: 1.0, backdropLight: '#EDF2F7', backdropDark: '#162133' },
+  'AP-COM-302': { focusX: 0.64, focusY: 0.52, scale: 1.28, backdropLight: '#E6F1FE', backdropDark: '#11243D' },
+  'AP-COM-303': { focusX: 0.22, focusY: 0.54, scale: 1.45, backdropLight: '#F1F5F9', backdropDark: '#182235' },
+  'AP-COM-304': { focusX: 0.54, focusY: 0.42, scale: 1.24, backdropLight: '#E5F5FF', backdropDark: '#0F243A' },
+  'AP-COM-305': { focusX: 0.8, focusY: 0.52, scale: 1.42, backdropLight: '#EAEFFE', backdropDark: '#162038' },
+  'AP-COM-306': { focusX: 0.28, focusY: 0.46, scale: 1.32, backdropLight: '#E4FAFC', backdropDark: '#0F2737' },
+  'AP-COM-307': { focusX: 0.46, focusY: 0.52, scale: 1.34, backdropLight: '#EAF3FF', backdropDark: '#12243E' },
+
+  // 4. Water Dispensers
+  'AP-DIS-401': { focusX: 0.5, focusY: 0.5, scale: 1.0, backdropLight: '#EDF3FA', backdropDark: '#162235' },
+  'AP-DIS-402': { focusX: 0.52, focusY: 0.24, scale: 1.52, backdropLight: '#E8F2FF', backdropDark: '#10243C' },
+  'AP-DIS-403': { focusX: 0.52, focusY: 0.4, scale: 1.72, backdropLight: '#E8EEF5', backdropDark: '#182334' },
+  'AP-DIS-404': { focusX: 0.74, focusY: 0.45, scale: 1.22, backdropLight: '#ECF6FF', backdropDark: '#11253B' },
+  'AP-DIS-405': { focusX: 0.51, focusY: 0.19, scale: 1.65, backdropLight: '#E4FAFC', backdropDark: '#0E2638' },
+  'AP-DIS-406': { focusX: 0.5, focusY: 0.64, scale: 1.18, backdropLight: '#EBEFFE', backdropDark: '#172139' },
+
+  // 5. Membranes & Filters
+  'AP-FLT-501': { focusX: 0.5, focusY: 0.5, scale: 1.0, backdropLight: '#EFF6FF', backdropDark: '#13243B' },
+  'AP-FLT-502': { focusX: 0.34, focusY: 0.5, scale: 1.48, backdropLight: '#E6F1FE', backdropDark: '#11253E' },
+  'AP-FLT-503': { focusX: 0.66, focusY: 0.49, scale: 2.05, backdropLight: '#E5F4FF', backdropDark: '#0F263D' },
+  'AP-FLT-504': { focusX: 0.3, focusY: 0.52, scale: 1.25, backdropLight: '#EAEFFE', backdropDark: '#16203B' },
+  'AP-FLT-505': { focusX: 0.82, focusY: 0.52, scale: 2.0, backdropLight: '#E4FAFC', backdropDark: '#0E2637' },
+  'AP-FLT-506': { focusX: 0.35, focusY: 0.52, scale: 2.05, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+  'AP-FLT-507': { focusX: 0.18, focusY: 0.52, scale: 2.05, backdropLight: '#EEF2F6', backdropDark: '#182235' },
+  'AP-FLT-508': { focusX: 0.34, focusY: 0.32, scale: 1.68, backdropLight: '#E8F5FE', backdropDark: '#10263D' },
+  'AP-FLT-509': { focusX: 0.51, focusY: 0.52, scale: 2.05, backdropLight: '#E9EEF5', backdropDark: '#162133' },
+  'AP-FLT-510': { focusX: 0.68, focusY: 0.5, scale: 1.48, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+
+  // 6. Booster Pumps
+  'AP-PMP-601': { focusX: 0.45, focusY: 0.4, scale: 1.45, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+  'AP-PMP-602': { focusX: 0.38, focusY: 0.42, scale: 1.62, backdropLight: '#EAF3FE', backdropDark: '#11243C' },
+  'AP-PMP-603': { focusX: 0.5, focusY: 0.42, scale: 1.25, backdropLight: '#E8F2FF', backdropDark: '#12253E' },
+  'AP-PMP-604': { focusX: 0.43, focusY: 0.66, scale: 2.35, backdropLight: '#EAEFFE', backdropDark: '#172139' },
+  'AP-PMP-605': { focusX: 0.64, focusY: 0.46, scale: 1.95, backdropLight: '#E8EEF5', backdropDark: '#162032' },
+
+  // 7. Valves & Fittings
+  'AP-VLV-701': { focusX: 0.13, focusY: 0.63, scale: 2.35, backdropLight: '#FDF4DC', backdropDark: '#262115' },
+  'AP-VLV-702': { focusX: 0.41, focusY: 0.76, scale: 2.45, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+  'AP-VLV-703': { focusX: 0.12, focusY: 0.48, scale: 2.25, backdropLight: '#F9F3DF', backdropDark: '#242016' },
+  'AP-VLV-704': { focusX: 0.15, focusY: 0.56, scale: 2.6, backdropLight: '#EAF3FE', backdropDark: '#12243C' },
+  'AP-VLV-705': { focusX: 0.86, focusY: 0.74, scale: 2.0, backdropLight: '#E9F5FE', backdropDark: '#11253B' },
+
+  // 8. Testing & Accessories
+  'AP-ACC-801': { focusX: 0.46, focusY: 0.55, scale: 1.06, backdropLight: '#DEF3FE', backdropDark: '#0D263C' },
+  'AP-ACC-802': { focusX: 0.28, focusY: 0.5, scale: 1.48, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+  'AP-ACC-803': { focusX: 0.51, focusY: 0.25, scale: 2.9, backdropLight: '#E8EEF5', backdropDark: '#162032' },
+  'AP-ACC-804': { focusX: 0.63, focusY: 0.5, scale: 1.42, backdropLight: '#ECEFFE', backdropDark: '#181E38' },
+  'AP-ACC-805': { focusX: 0.76, focusY: 0.48, scale: 1.48, backdropLight: '#EDF2F7', backdropDark: '#172133' },
+};
+
+export function resolveMobileProductVisual(
+  product: Partial<MobileProduct> & { sku?: string }
+): MobileProductVisual {
+  const matched = product.sku ? CATALOG_BY_SKU.get(product.sku) : undefined;
+  const override = product.sku ? SKU_VISUAL_OVERRIDES[product.sku] : undefined;
+  return {
+    imageKey: override?.imageKey || product.imageKey || matched?.imageKey || 'countertopRo',
+    focusX: override?.focusX ?? 0.5,
+    focusY: override?.focusY ?? 0.5,
+    scale: override?.scale ?? 1.0,
+    backdropLight: override?.backdropLight ?? '#EEF4FA',
+    backdropDark: override?.backdropDark ?? '#162235',
+  };
+}
+
+export function resolveMobileProductGallery(
+  product: Partial<MobileProduct> & { sku?: string; imageUrl?: string }
+): ImageSourcePropType[] {
   const matched = product.sku ? CATALOG_BY_SKU.get(product.sku) : undefined;
   const primary: ImageSourcePropType =
     product.imageUrl && (product.imageUrl.startsWith('http://') || product.imageUrl.startsWith('https://'))
