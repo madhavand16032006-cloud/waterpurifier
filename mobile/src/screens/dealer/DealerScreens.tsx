@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -19,6 +18,10 @@ import {
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Briefcase, Minus, PackageCheck, Plus, Search, ShoppingBag, Trash2 } from 'lucide-react-native';
 import { ProductVisualFrame, ScreenContainer } from '../../components/MobileUI';
+import {
+  RazorpayCheckoutModal,
+  type MobileRazorpaySession,
+} from '../../components/RazorpayCheckoutModal';
 import { useMobileApp } from '../../context/MobileAppContext';
 import { MOBILE_COUPONS } from '../../data/catalog';
 import {
@@ -28,11 +31,7 @@ import {
   submitDealerApplication,
   submitMobileOrder,
 } from '../../services/firebase';
-import {
-  authorizeMobileSandboxPayment,
-  createMobileRazorpayOrder,
-  verifyMobileRazorpayPayment,
-} from '../../services/razorpay';
+import { createMobileRazorpayOrder } from '../../services/razorpay';
 import { SPACING } from '../../theme/tokens';
 
 export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> = ({
@@ -77,7 +76,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
   const [submittingOrder, setSubmittingOrder] = useState(false);
-  const [razorpayModal, setRazorpayModal] = useState<{ razorpayOrderId: string; amountInr: number } | null>(null);
+  const [razorpayModal, setRazorpayModal] = useState<MobileRazorpaySession | null>(null);
   const [dealerOrders, setDealerOrders] = useState<Array<{ id: string; orderNumber: string; totalAmount: number; orderStatus: string; paymentStatus: string }>>([]);
 
   useEffect(() => {
@@ -212,7 +211,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
         await finalizeDealerOrder();
       } else {
         const orderRes = await createMobileRazorpayOrder(totalAmount, `dlr_${Date.now()}`);
-        setRazorpayModal({ razorpayOrderId: orderRes.razorpayOrderId, amountInr: totalAmount });
+        setRazorpayModal({ ...orderRes, amountInr: totalAmount });
       }
     } catch (err) {
       Alert.alert('Wholesale Checkout Error', err instanceof Error ? err.message : 'Unable to place bulk order');
@@ -613,35 +612,26 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
       )}
       </View>
 
-      <Modal visible={Boolean(razorpayModal)} transparent animationType="slide">
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 14 }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>Razorpay B2B Test Mode</Text>
-            <Text style={{ color: colors.textSecondary }}>
-              Order {razorpayModal?.razorpayOrderId} · ₹{razorpayModal?.amountInr.toLocaleString('en-IN')}
-            </Text>
-            <Pressable
-              onPress={async () => {
-                if (!razorpayModal) return;
-                const authRes = await authorizeMobileSandboxPayment(razorpayModal.razorpayOrderId, 'success');
-                const verified = await verifyMobileRazorpayPayment(authRes);
-                setRazorpayModal(null);
-                await finalizeDealerOrder({
-                  razorpayOrderId: verified.razorpayOrderId,
-                  razorpayPaymentId: verified.razorpayPaymentId,
-                  paymentVerificationToken: verified.paymentVerificationToken,
-                });
-              }}
-              style={{ backgroundColor: colors.success, paddingVertical: 14, borderRadius: 10, alignItems: 'center' }}
-            >
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Authorize Bulk Payment</Text>
-            </Pressable>
-            <Pressable onPress={() => setRazorpayModal(null)} style={{ alignItems: 'center', paddingVertical: 8 }}>
-              <Text style={{ color: colors.textMuted }}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <RazorpayCheckoutModal
+        session={razorpayModal}
+        title="Razorpay B2B Test Mode"
+        customerName={dealerProfile?.businessName || 'Authorized Dealer'}
+        customerEmail={firebaseUser?.email || ''}
+        customerPhone={dealerProfile?.phone || ''}
+        onVerified={async (verified) => {
+          setRazorpayModal(null);
+          try {
+            await finalizeDealerOrder(verified);
+          } catch (err) {
+            Alert.alert('Wholesale Order Error', err instanceof Error ? err.message : 'Unable to save order');
+          }
+        }}
+        onFailed={(msg) => {
+          setRazorpayModal(null);
+          Alert.alert('Payment Declined', msg);
+        }}
+        onClose={() => setRazorpayModal(null)}
+      />
     </ScreenContainer>
   );
 };

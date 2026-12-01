@@ -18,6 +18,36 @@ interface RazorpayTestModalProps {
   onClose: () => void;
 }
 
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+    };
+  }
+}
+
+async function ensureRazorpayScript(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (window.Razorpay) return;
+  await new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Failed to load Razorpay Checkout')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Failed to load Razorpay Checkout script.'));
+    document.body.appendChild(script);
+  });
+}
+
 export const RazorpayTestModal: React.FC<RazorpayTestModalProps> = ({
   open,
   amountInr,
@@ -50,6 +80,13 @@ export const RazorpayTestModal: React.FC<RazorpayTestModalProps> = ({
       setActiveOrderId(order.razorpayOrderId);
 
       if (outcome === 'failure') {
+        if (order.mode === 'razorpay_live_test') {
+          const msg = 'Test bank declined the transaction (Razorpay Test Mode failure simulation).';
+          setStep('error');
+          setErrorMsg(msg);
+          onFailure(msg, order.razorpayOrderId);
+          return;
+        }
         try {
           await authorizeSandboxTestPayment(order.razorpayOrderId, 'failure');
         } catch (err) {
@@ -61,10 +98,16 @@ export const RazorpayTestModal: React.FC<RazorpayTestModalProps> = ({
         }
       }
 
-      const authResp = await authorizeSandboxTestPayment(order.razorpayOrderId, 'success');
-
       if (outcome === 'tamper') {
         try {
+          const authResp =
+            order.mode === 'sandbox_test'
+              ? await authorizeSandboxTestPayment(order.razorpayOrderId, 'success')
+              : {
+                  razorpay_order_id: order.razorpayOrderId,
+                  razorpay_payment_id: 'pay_tamper_test_0000',
+                  razorpay_signature: 'tampered_invalid_signature_0000',
+                };
           await verifyServerPayment({
             ...authResp,
             razorpay_signature: 'tampered_invalid_signature_0000',
@@ -78,6 +121,60 @@ export const RazorpayTestModal: React.FC<RazorpayTestModalProps> = ({
         }
       }
 
+      if (order.mode === 'razorpay_live_test') {
+        await ensureRazorpayScript();
+        if (!window.Razorpay) {
+          throw new Error('Razorpay Checkout SDK is unavailable in this browser.');
+        }
+
+        const rzp = new window.Razorpay({
+          key: order.keyId,
+          amount: order.amountPaise,
+          currency: order.currency,
+          name: 'AquaPure Commerce',
+          description: `Order ${order.razorpayOrderId}`,
+          order_id: order.razorpayOrderId,
+          prefill: {
+            name: customerName,
+            email: customerEmail,
+          },
+          theme: {
+            color: '#0284C7',
+          },
+          handler: async (response: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => {
+            try {
+              setStep('processing');
+              const verified = await verifyServerPayment(response);
+              onSuccess(verified);
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : 'Payment verification failed.';
+              setStep('error');
+              setErrorMsg(msg);
+              onFailure(msg, order.razorpayOrderId);
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              setStep('ready');
+            },
+          },
+        });
+
+        rzp.on('payment.failed', (resp) => {
+          const msg = resp?.error?.description || 'Payment declined in Razorpay Checkout.';
+          setStep('error');
+          setErrorMsg(msg);
+          onFailure(msg, order.razorpayOrderId);
+        });
+        rzp.open();
+        return;
+      }
+
+      const authResp = await authorizeSandboxTestPayment(order.razorpayOrderId, 'success');
       const verified = await verifyServerPayment(authResp);
       onSuccess(verified);
     } catch (err) {

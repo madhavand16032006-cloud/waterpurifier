@@ -17,6 +17,10 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ProductVisualFrame, ScreenContainer } from '../../components/MobileUI';
 import {
+  RazorpayCheckoutModal,
+  type MobileRazorpaySession,
+} from '../../components/RazorpayCheckoutModal';
+import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -61,11 +65,7 @@ import {
   submitMobileOrder,
   submitMobileServiceBooking,
 } from '../../services/firebase';
-import {
-  authorizeMobileSandboxPayment,
-  createMobileRazorpayOrder,
-  verifyMobileRazorpayPayment,
-} from '../../services/razorpay';
+import { createMobileRazorpayOrder } from '../../services/razorpay';
 import { SPACING } from '../../theme/tokens';
 
 export type { MobileProduct };
@@ -669,11 +669,7 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
     }
   }, [userProfile?.displayName, firebaseUser?.displayName, fullName]);
 
-  const [razorpayModal, setRazorpayModal] = useState<{
-    razorpayOrderId: string;
-    amountInr: number;
-    mode: string;
-  } | null>(null);
+  const [razorpayModal, setRazorpayModal] = useState<MobileRazorpaySession | null>(null);
 
   const subtotal = customerCart.reduce((sum, item) => sum + item.product.retailPrice * item.quantity, 0);
   const deliveryFee = subtotal === 0 || subtotal >= 5000 ? 0 : 199;
@@ -782,37 +778,14 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
       } else {
         const orderRes = await createMobileRazorpayOrder(totalAmount, `mob_${Date.now()}`);
         setRazorpayModal({
-          razorpayOrderId: orderRes.razorpayOrderId,
+          ...orderRes,
           amountInr: totalAmount,
-          mode: orderRes.mode,
         });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to complete checkout';
       setCheckoutError(msg);
       Alert.alert('Checkout Error', msg);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleRazorpayAuthorize = async (outcome: 'success' | 'failure') => {
-    if (!razorpayModal) return;
-    setSubmitting(true);
-    setCheckoutError('');
-    try {
-      const authRes = await authorizeMobileSandboxPayment(razorpayModal.razorpayOrderId, outcome);
-      const verified = await verifyMobileRazorpayPayment(authRes);
-      setRazorpayModal(null);
-      await finalizeOrderInFirestore({
-        razorpayOrderId: verified.razorpayOrderId,
-        razorpayPaymentId: verified.razorpayPaymentId,
-        paymentVerificationToken: verified.paymentVerificationToken,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Payment failed';
-      setCheckoutError(msg);
-      Alert.alert('Payment Declined', msg);
     } finally {
       setSubmitting(false);
     }
@@ -1119,36 +1092,29 @@ export const CustomerCartScreen: React.FC<{ onOrderSuccess: () => void; onGoStor
         )}
       </View>
 
-      {/* Razorpay Test Mode Checkout Sheet */}
-      <Modal visible={Boolean(razorpayModal)} transparent animationType="slide">
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 32, gap: 14 }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: colors.navy }}>
-              Razorpay Test Mode Gateway
-            </Text>
-            <Text style={{ fontSize: 13, color: colors.textSecondary }}>
-              Order ID: {razorpayModal?.razorpayOrderId} · Amount: ₹{razorpayModal?.amountInr.toLocaleString('en-IN')}
-            </Text>
-            <Pressable
-              disabled={submitting}
-              onPress={() => handleRazorpayAuthorize('success')}
-              style={{ backgroundColor: colors.success, paddingVertical: 14, borderRadius: 10, alignItems: 'center' }}
-            >
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Authorize Test Payment (Success)</Text>
-            </Pressable>
-            <Pressable
-              disabled={submitting}
-              onPress={() => handleRazorpayAuthorize('failure')}
-              style={{ backgroundColor: colors.dangerSoft, paddingVertical: 12, borderRadius: 10, alignItems: 'center' }}
-            >
-              <Text style={{ color: colors.danger, fontWeight: '700' }}>Simulate Bank Decline</Text>
-            </Pressable>
-            <Pressable onPress={() => setRazorpayModal(null)} style={{ alignItems: 'center', paddingVertical: 8 }}>
-              <Text style={{ color: colors.textMuted, fontWeight: '600' }}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <RazorpayCheckoutModal
+        session={razorpayModal}
+        title="Razorpay Test Mode Gateway"
+        customerName={fullName.trim() || userProfile?.displayName || 'AquaPure Customer'}
+        customerEmail={firebaseUser?.email || ''}
+        customerPhone={phone.trim()}
+        onVerified={async (verified) => {
+          setRazorpayModal(null);
+          try {
+            await finalizeOrderInFirestore(verified);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Unable to save verified order';
+            setCheckoutError(msg);
+            Alert.alert('Order Error', msg);
+          }
+        }}
+        onFailed={(msg) => {
+          setRazorpayModal(null);
+          setCheckoutError(msg);
+          Alert.alert('Payment Declined', msg);
+        }}
+        onClose={() => setRazorpayModal(null)}
+      />
     </ScreenContainer>
   );
 };
