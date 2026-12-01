@@ -2,7 +2,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { arrayUnion, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -42,11 +42,11 @@ export async function registerForPushNotificationsAsync(uid?: string): Promise<s
   const tokenData = await Notifications.getDevicePushTokenAsync();
   const fcmToken = String(tokenData.data);
 
-  if (uid && fcmToken) {
+  if (uid && fcmToken && auth.currentUser?.emailVerified) {
     await updateDoc(doc(db, 'users', uid), {
       fcmTokens: arrayUnion(fcmToken),
       updatedAt: serverTimestamp(),
-    });
+    }).catch(() => undefined);
   }
 
   return fcmToken;

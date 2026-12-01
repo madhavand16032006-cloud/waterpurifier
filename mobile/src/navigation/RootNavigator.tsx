@@ -1,25 +1,40 @@
 import React, { useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Home, Package, User, Wrench } from 'lucide-react-native';
+import { Home, Package, ShoppingCart, User, Wrench } from 'lucide-react-native';
+import { useMobileApp } from '../context/MobileAppContext';
 import {
   CustomerAccountScreen,
+  CustomerCartScreen,
   CustomerHomeScreen,
   CustomerOrdersScreen,
   OnboardingScreen,
   ServiceMapScreen,
 } from '../screens/customer/CustomerScreens';
 import { DealerWholesaleScreen } from '../screens/dealer/DealerScreens';
-import { COLORS } from '../theme/tokens';
 
 const Tab = createBottomTabNavigator();
 
 export const RootNavigator: React.FC = () => {
+  const { customerCart, colors } = useMobileApp();
   const [onboarded, setOnboarded] = useState(false);
   const [dealerMode, setDealerMode] = useState(false);
 
+  const cartCount = customerCart.reduce((acc, item) => acc + item.quantity, 0);
+
   if (!onboarded) {
-    return <OnboardingScreen onContinue={() => setOnboarded(true)} />;
+    return (
+      <OnboardingScreen
+        onContinueCustomer={() => {
+          setDealerMode(false);
+          setOnboarded(true);
+        }}
+        onContinueDealer={() => {
+          setDealerMode(true);
+          setOnboarded(true);
+        }}
+      />
+    );
   }
 
   if (dealerMode) {
@@ -31,15 +46,35 @@ export const RootNavigator: React.FC = () => {
       <Tab.Navigator
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: COLORS.navy,
-          tabBarInactiveTintColor: COLORS.textMuted,
+          tabBarActiveTintColor: colors.aqua,
+          tabBarInactiveTintColor: colors.textMuted,
+          tabBarStyle: {
+            backgroundColor: colors.card,
+            borderTopColor: colors.border,
+          },
         }}
       >
         <Tab.Screen
           name="Store"
           options={{ tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }}
         >
-          {() => <CustomerHomeScreen onSelectProduct={() => {}} />}
+          {({ navigation }) => (
+            <CustomerHomeScreen onGoToCart={() => navigation.navigate('Cart')} />
+          )}
+        </Tab.Screen>
+        <Tab.Screen
+          name="Cart"
+          options={{
+            tabBarBadge: cartCount > 0 ? cartCount : undefined,
+            tabBarIcon: ({ color, size }) => <ShoppingCart color={color} size={size} />,
+          }}
+        >
+          {({ navigation }) => (
+            <CustomerCartScreen
+              onOrderSuccess={() => navigation.navigate('Orders')}
+              onGoStore={() => navigation.navigate('Store')}
+            />
+          )}
         </Tab.Screen>
         <Tab.Screen
           name="Service"

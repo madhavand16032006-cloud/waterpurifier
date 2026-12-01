@@ -71,6 +71,14 @@ const AquaPureShell: React.FC = () => {
 
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
         const key = e.key.toLowerCase();
+        const target = e.target as HTMLElement | null;
+        const isEditingText =
+          target instanceof HTMLTextAreaElement ||
+          target?.isContentEditable ||
+          (target instanceof HTMLInputElement &&
+            !['button', 'checkbox', 'radio', 'submit', 'reset'].includes(target.type) &&
+            target.value.length > 0);
+
         if (key === 'm') {
           e.preventDefault();
           e.stopPropagation();
@@ -79,7 +87,7 @@ const AquaPureShell: React.FC = () => {
           setMobileMenuOpen(false);
           setMobileSearchOpen(false);
           showToast('Admin Panel opened', 'info');
-        } else if (key === 'n') {
+        } else if (key === 'n' || (key === 'z' && !isEditingText)) {
           e.preventDefault();
           e.stopPropagation();
           setSelectedProduct(null);

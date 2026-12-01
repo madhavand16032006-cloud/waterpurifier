@@ -1,23 +1,22 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { onAuthStateChanged } from 'firebase/auth';
+import { MobileAppProvider, useMobileApp } from './src/context/MobileAppContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
-import { auth } from './src/services/firebase';
-import { registerForPushNotificationsAsync } from './src/services/notifications';
 
-export default function App() {
-  useEffect(() => {
-    return onAuthStateChanged(auth, (user) => {
-      if (user) {
-        registerForPushNotificationsAsync(user.uid).catch(console.error);
-      }
-    });
-  }, []);
-
+const MobileAppShell: React.FC = () => {
+  const { darkMode } = useMobileApp();
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style={darkMode ? 'light' : 'dark'} />
       <RootNavigator />
     </>
+  );
+};
+
+export default function App() {
+  return (
+    <MobileAppProvider>
+      <MobileAppShell />
+    </MobileAppProvider>
   );
 }
