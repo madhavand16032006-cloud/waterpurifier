@@ -24,6 +24,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     firebaseUser,
     userProfile,
     dealerAccount,
+    isAdmin,
     isApprovedDealer,
     cartItems,
     dealerCartItems,
@@ -62,12 +63,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [lng, setLng] = useState(77.5946);
   const [showMap, setShowMap] = useState(false);
 
-  // Reset confirmed screen when drawer opens again
+  const wasOpenRef = React.useRef(false);
+
+  // Reset to cart step only when drawer transitions from closed -> open after a completed order
   useEffect(() => {
-    if (open && step === 'confirmed') {
+    if (open && !wasOpenRef.current && step === 'confirmed') {
       setStep('cart');
       setPendingShippingAddress(null);
     }
+    wasOpenRef.current = open;
   }, [open, step]);
 
   // Sync saved address & user defaults after async auth/profile load
@@ -204,7 +208,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       showToast('Please verify your email address before placing an order.', 'error');
       return;
     }
-    if (isDealerMode && !isApprovedDealer) {
+    if (isDealerMode && !isApprovedDealer && !isAdmin) {
       showToast('Dealer account must be approved by an admin before placing bulk orders.', 'error');
       return;
     }
@@ -278,7 +282,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       showToast('Please verify your email address before placing an order.', 'error');
       return;
     }
-    if (isDealerMode && !isApprovedDealer) {
+    if (isDealerMode && !isApprovedDealer && !isAdmin) {
       showToast('Dealer account must be approved by an admin before placing bulk orders.', 'error');
       return;
     }
@@ -364,7 +368,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 }}
                 className="px-5 py-2.5 bg-[#0A1D37] text-white text-sm font-semibold rounded-xl hover:bg-[#132B4D]"
               >
-                Continue Browsing
+                {isDealerMode ? 'Back to Dealer Portal' : 'View My Orders'}
               </button>
             </div>
           ) : items.length === 0 ? (

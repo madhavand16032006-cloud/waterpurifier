@@ -1519,11 +1519,24 @@ export const AdminDashboard: React.FC = () => {
               ))}
             </div>
 
-            {dbError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 font-mono break-all">
-                {dbError}
-              </div>
-            )}
+            {dbError && (() => {
+              let parsed: { error?: string; operationType?: string; path?: string } | null = null;
+              try {
+                parsed = JSON.parse(dbError);
+              } catch {
+                parsed = null;
+              }
+              return (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 space-y-1">
+                  {parsed ? (
+                    <p className="font-semibold">
+                      {parsed.error} (Operation: {parsed.operationType || 'unknown'} · Path: /{parsed.path || dbCollection})
+                    </p>
+                  ) : null}
+                  <p className="font-mono break-all">{dbError}</p>
+                </div>
+              );
+            })()}
 
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">

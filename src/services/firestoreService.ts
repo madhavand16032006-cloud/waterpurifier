@@ -245,7 +245,7 @@ export async function createOrderInFirestore(orderData: Omit<Order, 'createdAt' 
       targetScreen: 'orders',
       isRead: false,
       createdAt: serverTimestamp(),
-    });
+    }).catch(() => undefined);
 
     const isFailedPayment = orderData.paymentStatus === 'failed';
     void dispatchEmailSmsNotification({
@@ -395,8 +395,23 @@ async function logAdminAction(
   }
 }
 
+async function ensureFreshVerifiedToken(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    if (!tokenResult.claims?.email_verified) {
+      await user.reload().catch(() => undefined);
+      await user.getIdToken(true);
+    }
+  } catch {
+    // Ignore token refresh errors; Firestore will still enforce auth rules
+  }
+}
+
 export async function seedFullCatalogToFirestore(): Promise<number> {
   try {
+    await ensureFreshVerifiedToken();
     const batch1 = writeBatch(db);
     for (const cat of SEED_CATEGORIES) {
       batch1.set(doc(db, 'categories', cat.id), {
@@ -469,8 +484,16 @@ export async function adminSaveProduct(product: Product, isNew: boolean): Promis
     await ensureCatalogSeeded();
 
     const existingSnap = await getDoc(doc(db, 'products', product.id));
-    const payload = {
+    const sanitizedProduct: Product = {
       ...product,
+      sku: product.sku.trim().slice(0, 40),
+      name: product.name.trim().slice(0, 160),
+      categoryName: (product.categoryName || '').trim().slice(0, 80),
+      description: (product.description || '').trim().slice(0, 2500),
+      imageUrl: (product.imageUrl || '').trim().slice(0, 500),
+    };
+    const payload = {
+      ...sanitizedProduct,
       updatedAt: serverTimestamp(),
       ...(isNew || !existingSnap.exists() ? { createdAt: serverTimestamp() } : {}),
     };
@@ -551,7 +574,7 @@ export async function adminUpdateOrderStatus(
   try {
     await updateDoc(doc(db, 'orders', order.id), {
       orderStatus: newStatus,
-      trackingNote: trackingNote || `Order marked ${newStatus}`,
+      trackingNote: (trackingNote || `Order marked ${newStatus}`).slice(0, 300),
       updatedAt: serverTimestamp(),
     });
     const notifId = makeId('notif');
@@ -827,6 +850,7 @@ export async function fetchReviewsForProduct(productId: string): Promise<Review[
 
 export async function fetchAdminLogs(): Promise<AdminLog[]> {
   try {
+    await ensureFreshVerifiedToken();
     const q = query(collection(db, 'adminLogs'), orderBy('createdAt', 'desc'));
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as AdminLog);
@@ -837,6 +861,7 @@ export async function fetchAdminLogs(): Promise<AdminLog[]> {
 
 export async function fetchAllInventory(): Promise<InventoryRecord[]> {
   try {
+    await ensureFreshVerifiedToken();
     const snap = await getDocs(collection(db, 'inventory'));
     return snap.docs.map((d) => d.data() as InventoryRecord);
   } catch (err) {
@@ -890,6 +915,7 @@ export async function fetchFirestoreCollectionDocs(
     throw new Error('Unsupported collection name.');
   }
   try {
+    await ensureFreshVerifiedToken();
     const snap = await getDocs(query(collection(db, collectionName), limit(50)));
     return snap.docs.map((d) => ({
       id: d.id,

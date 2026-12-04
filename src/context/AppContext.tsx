@@ -197,6 +197,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [broadcastNotifications, setBroadcastNotifications] = useState<AppNotification[]>([]);
   const [readBroadcastIds, setReadBroadcastIds] = useState<string[]>(() => readJsonStorage<string[]>(BROADCAST_READ_KEY, []));
 
+  // Prevent stale Firestore cart snapshots from resurrecting items right after local cart mutations/clears
+  const lastLocalCartWriteRef = React.useRef<number>(0);
+  const cartInitializedRef = React.useRef<string | null>(null);
+
   // Admin collections
   const [allOrders, setAllOrders] = useState<Order[]>([]);
   const [allDealers, setAllDealers] = useState<DealerAccount[]>([]);
@@ -350,6 +354,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           console.error('Profile bootstrap warning:', err);
         }
       } else {
+        cartInitializedRef.current = null;
         setUserProfile(null);
         setDealerAccount(null);
         setWishlistIds([]);
@@ -392,22 +397,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubCart = onSnapshot(
       doc(db, 'carts', uid),
       (snap) => {
+        // Ignore stale server snapshots arriving immediately after a local add/update/clear
+        if (Date.now() - lastLocalCartWriteRef.current < 2500) {
+          return;
+        }
+        const isFirstSyncForUser = cartInitializedRef.current !== uid;
+        cartInitializedRef.current = uid;
+
         if (snap.exists()) {
           const remoteItems = (snap.data().items as CartItem[]) || [];
           if (remoteItems.length > 0) {
             setCartItems(remoteItems);
             writeJsonStorage(GUEST_CART_KEY, remoteItems);
-          } else {
+          } else if (isFirstSyncForUser) {
             const localGuest = readJsonStorage<CartItem[]>(GUEST_CART_KEY, []);
-            if (localGuest.length > 0 && firebaseUser.emailVerified) {
+            if (localGuest.length > 0 && auth.currentUser?.emailVerified) {
+              lastLocalCartWriteRef.current = Date.now();
               syncCartToFirestore(uid, localGuest).catch((err) =>
                 logSnapshotError(err, OperationType.WRITE, `carts/${uid}`)
               );
+            } else {
+              setCartItems([]);
+              writeJsonStorage(GUEST_CART_KEY, []);
             }
+          } else {
+            setCartItems([]);
+            writeJsonStorage(GUEST_CART_KEY, []);
           }
-        } else {
+        } else if (isFirstSyncForUser) {
           const localGuest = readJsonStorage<CartItem[]>(GUEST_CART_KEY, []);
-          if (localGuest.length > 0 && firebaseUser.emailVerified) {
+          if (localGuest.length > 0 && auth.currentUser?.emailVerified) {
+            lastLocalCartWriteRef.current = Date.now();
             syncCartToFirestore(uid, localGuest).catch((err) =>
               logSnapshotError(err, OperationType.WRITE, `carts/${uid}`)
             );
@@ -608,9 +628,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               },
             ];
         writeJsonStorage(GUEST_CART_KEY, next);
-        if (firebaseUser?.emailVerified) {
-          syncCartToFirestore(firebaseUser.uid, next).catch((err) =>
-            logSnapshotError(err, OperationType.WRITE, `carts/${firebaseUser.uid}`)
+        const activeUser = auth.currentUser || firebaseUser;
+        if (activeUser?.emailVerified) {
+          lastLocalCartWriteRef.current = Date.now();
+          syncCartToFirestore(activeUser.uid, next).catch((err) =>
+            logSnapshotError(err, OperationType.WRITE, `carts/${activeUser.uid}`)
           );
         }
         return next;
@@ -641,9 +663,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           .map((i) => (i.productId === productId ? { ...i, quantity: qty } : i))
           .filter((i) => i.quantity > 0);
         writeJsonStorage(GUEST_CART_KEY, next);
-        if (firebaseUser?.emailVerified) {
-          syncCartToFirestore(firebaseUser.uid, next).catch((err) =>
-            logSnapshotError(err, OperationType.WRITE, `carts/${firebaseUser.uid}`)
+        const activeUser = auth.currentUser || firebaseUser;
+        if (activeUser?.emailVerified) {
+          lastLocalCartWriteRef.current = Date.now();
+          syncCartToFirestore(activeUser.uid, next).catch((err) =>
+            logSnapshotError(err, OperationType.WRITE, `carts/${activeUser.uid}`)
           );
         }
         return next;
@@ -665,9 +689,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCartItems((prev) => {
         const next = prev.filter((i) => i.productId !== productId);
         writeJsonStorage(GUEST_CART_KEY, next);
-        if (firebaseUser?.emailVerified) {
-          syncCartToFirestore(firebaseUser.uid, next).catch((err) =>
-            logSnapshotError(err, OperationType.WRITE, `carts/${firebaseUser.uid}`)
+        const activeUser = auth.currentUser || firebaseUser;
+        if (activeUser?.emailVerified) {
+          lastLocalCartWriteRef.current = Date.now();
+          syncCartToFirestore(activeUser.uid, next).catch((err) =>
+            logSnapshotError(err, OperationType.WRITE, `carts/${activeUser.uid}`)
           );
         }
         return next;
@@ -683,11 +709,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         writeJsonStorage(DEALER_CART_KEY, []);
         return;
       }
+      lastLocalCartWriteRef.current = Date.now();
       setCartItems([]);
       writeJsonStorage(GUEST_CART_KEY, []);
-      if (firebaseUser?.emailVerified) {
-        syncCartToFirestore(firebaseUser.uid, []).catch((err) =>
-          logSnapshotError(err, OperationType.WRITE, `carts/${firebaseUser.uid}`)
+      const activeUser = auth.currentUser || firebaseUser;
+      if (activeUser?.emailVerified) {
+        syncCartToFirestore(activeUser.uid, []).catch((err) =>
+          logSnapshotError(err, OperationType.WRITE, `carts/${activeUser.uid}`)
         );
       }
     },

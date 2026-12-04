@@ -34,7 +34,8 @@ service cloud.firestore {
 
     function isBootstrappedAdmin() {
       return isSignedIn()
-        && request.auth.token.email == 'madhavand734@gmail.com'
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'madhavand734@gmail.com'
         && request.auth.token.email_verified == true;
     }
 
@@ -404,7 +405,7 @@ service cloud.firestore {
         && incoming().orderStatus == 'placed'
         && (
           incoming().orderType == 'customer' ||
-          (incoming().orderType == 'dealer' && isApprovedDealer())
+          (incoming().orderType == 'dealer' && (isApprovedDealer() || isAdmin()))
         )
         && (
           (incoming().paymentMethod == 'cod' && incoming().paymentStatus == 'pending') ||
