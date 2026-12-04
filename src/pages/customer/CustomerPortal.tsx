@@ -36,7 +36,7 @@ import {
   markNotificationRead,
   updateUserAddresses,
 } from '../../services/firestoreService';
-import type { Product, SavedAddress, ServiceType } from '../../types';
+import type { Product, SavedAddress, ServiceBooking, ServiceType } from '../../types';
 
 export type CustomerTab =
   | 'home'
@@ -138,6 +138,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const [serviceLng, setServiceLng] = useState(77.5946);
   const [serviceNotes, setServiceNotes] = useState('');
   const [submittingService, setSubmittingService] = useState(false);
+  const [lastBookedService, setLastBookedService] = useState<ServiceBooking | null>(null);
 
   useEffect(() => {
     if (!serviceName && userProfile?.displayName) setServiceName(userProfile.displayName);
@@ -268,23 +269,47 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
       showToast('Please verify your email address before booking technician visits.', 'error');
       return;
     }
+    const cleanName = (serviceName || userProfile?.displayName || '').trim();
+    const cleanPhone = (servicePhone || userProfile?.phone || '').trim();
+    const cleanAddress = serviceAddress.trim();
+    if (cleanName.length < 2) {
+      showToast('Please enter a valid contact name (at least 2 characters).', 'error');
+      return;
+    }
+    if (cleanPhone.length < 7) {
+      showToast('Please enter a valid phone number (at least 7 digits).', 'error');
+      return;
+    }
+    if (cleanAddress.length < 5) {
+      showToast('Please enter a complete service address or select a location on the map.', 'error');
+      return;
+    }
+
     setSubmittingService(true);
     try {
-      await createServiceBooking({
+      const bookingInput = {
         userId: firebaseUser.uid,
-        customerName: serviceName || userProfile?.displayName || 'Customer',
-        phone: servicePhone || userProfile?.phone || '9999999999',
+        customerName: cleanName,
+        phone: cleanPhone,
         serviceType,
         productName: serviceProduct,
         preferredDate: serviceDate,
         preferredSlot: serviceSlot,
-        address: serviceAddress,
+        address: cleanAddress,
         latitude: serviceLat,
         longitude: serviceLng,
-        notes: serviceNotes,
+        notes: serviceNotes.trim(),
+      };
+      const bookingId = await createServiceBooking(bookingInput);
+      setLastBookedService({
+        ...bookingInput,
+        id: bookingId,
+        status: 'requested',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       });
       setServiceNotes('');
-      showToast('Service booking submitted. Technician assignment updates will appear here.', 'success');
+      showToast('Service booking submitted. Full details are displayed below.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to submit booking', 'error');
     } finally {
@@ -1381,136 +1406,205 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
 
       {/* SERVICE BOOKING TAB */}
       {activeTab === 'service' && (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
-            <div>
-              <h1 className="text-xl font-bold text-[#0B2559]">Book Installation &amp; Maintenance</h1>
-              <p className="text-sm text-slate-500 mt-0.5">
-                Pin your service address on OpenStreetMap for accurate technician dispatch.
-              </p>
-            </div>
-
-            <form onSubmit={handleBookService} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Service Type</label>
-                  <select
-                    value={serviceType}
-                    onChange={(e) => setServiceType(e.target.value as ServiceType)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-                  >
-                    <option value="installation">New Purifier Installation</option>
-                    <option value="maintenance">Annual Preventive Maintenance</option>
-                    <option value="repair">Breakdown / Repair Visit</option>
-                    <option value="filter_replacement">Filter &amp; Membrane Replacement</option>
-                  </select>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+          <div className="lg:col-span-7 min-w-0 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
+            {lastBookedService ? (
+              <div className="space-y-5">
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+                  <Check className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <h1 className="text-lg font-bold text-[#0B2559]">Service Booking Confirmed</h1>
+                    <p className="text-xs text-emerald-900 mt-0.5">
+                      Booking ID: <span className="font-mono font-semibold">{lastBookedService.id}</span> · Status:{' '}
+                      <span className="font-mono uppercase font-semibold">{lastBookedService.status}</span>
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Purifier Model</label>
-                  <select
-                    value={serviceProduct}
-                    onChange={(e) => setServiceProduct(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+
+                <div className="bg-[#F4F8FD] border border-sky-100 rounded-xl p-4 sm:p-5 space-y-3 text-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-slate-500">Service Type</p>
+                      <p className="font-semibold text-[#0B2559] capitalize">
+                        {lastBookedService.serviceType.replace('_', ' ')}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-slate-500">Purifier Model</p>
+                      <p className="font-semibold text-slate-900 break-words">{lastBookedService.productName}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-slate-500">Customer Name &amp; Phone</p>
+                      <p className="font-medium text-slate-900">
+                        {lastBookedService.customerName} ({lastBookedService.phone})
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-slate-500">Preferred Schedule</p>
+                      <p className="font-medium text-slate-900">
+                        {lastBookedService.preferredDate} · {lastBookedService.preferredSlot}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-sky-100">
+                    <p className="text-[11px] uppercase tracking-wide text-slate-500">Service Address</p>
+                    <p className="font-medium text-slate-900 break-words">{lastBookedService.address}</p>
+                    {typeof lastBookedService.latitude === 'number' && typeof lastBookedService.longitude === 'number' && (
+                      <p className="text-xs font-mono text-slate-500 mt-1">
+                        Map Coordinates: {lastBookedService.latitude.toFixed(5)}, {lastBookedService.longitude.toFixed(5)}
+                      </p>
+                    )}
+                  </div>
+                  {lastBookedService.notes && (
+                    <div className="pt-2 border-t border-sky-100">
+                      <p className="text-[11px] uppercase tracking-wide text-slate-500">Notes</p>
+                      <p className="text-slate-700 break-words">{lastBookedService.notes}</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setLastBookedService(null)}
+                    className="px-5 py-2.5 bg-[#0B2559] text-white text-xs sm:text-sm font-semibold rounded-full hover:bg-[#0066E6] transition-colors"
                   >
-                    {publishedProducts.slice(0, 20).map((p) => (
-                      <option key={p.id} value={p.name}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    Book Another Service
+                  </button>
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ) : (
+              <>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Preferred Date</label>
+                  <h1 className="text-xl font-bold text-[#0B2559]">Book Installation &amp; Maintenance</h1>
+                  <p className="text-sm text-slate-500 mt-0.5">
+                    Pin your service address on OpenStreetMap for accurate technician dispatch.
+                  </p>
+                </div>
+
+                <form onSubmit={handleBookService} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="min-w-0">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Service Type</label>
+                      <select
+                        value={serviceType}
+                        onChange={(e) => setServiceType(e.target.value as ServiceType)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                      >
+                        <option value="installation">New Purifier Installation</option>
+                        <option value="maintenance">Annual Preventive Maintenance</option>
+                        <option value="repair">Breakdown / Repair Visit</option>
+                        <option value="filter_replacement">Filter &amp; Membrane Replacement</option>
+                      </select>
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Purifier Model</label>
+                      <select
+                        value={serviceProduct}
+                        onChange={(e) => setServiceProduct(e.target.value)}
+                        className="w-full max-w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white truncate"
+                      >
+                        {publishedProducts.slice(0, 20).map((p) => (
+                          <option key={p.id} value={p.name}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="min-w-0">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Preferred Date</label>
+                      <input
+                        type="date"
+                        required
+                        value={serviceDate}
+                        onChange={(e) => setServiceDate(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Time Slot</label>
+                      <select
+                        value={serviceSlot}
+                        onChange={(e) => setServiceSlot(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                      >
+                        <option value="10:00 AM - 01:00 PM">10:00 AM - 01:00 PM</option>
+                        <option value="02:00 PM - 05:00 PM">02:00 PM - 05:00 PM</option>
+                        <option value="05:00 PM - 08:00 PM">05:00 PM - 08:00 PM</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={serviceName}
+                      onChange={(e) => setServiceName(e.target.value)}
+                      placeholder="Contact Name"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                    />
+                    <input
+                      type="tel"
+                      required
+                      value={servicePhone}
+                      onChange={(e) => setServicePhone(e.target.value)}
+                      placeholder="Contact Phone"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                    />
+                  </div>
+
                   <input
-                    type="date"
+                    type="text"
                     required
-                    value={serviceDate}
-                    onChange={(e) => setServiceDate(e.target.value)}
+                    value={serviceAddress}
+                    onChange={(e) => setServiceAddress(e.target.value)}
+                    placeholder="Complete service address (Apartment, Street, Landmark)"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Time Slot</label>
-                  <select
-                    value={serviceSlot}
-                    onChange={(e) => setServiceSlot(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+
+                  <OpenStreetMapPicker
+                    latitude={serviceLat}
+                    longitude={serviceLng}
+                    onLocationChange={({ lat, lng, addressLabel, parsed }) => {
+                      setServiceLat(lat);
+                      setServiceLng(lng);
+                      if (addressLabel) {
+                        setServiceAddress(addressLabel.slice(0, 180));
+                      } else if (parsed?.line1) {
+                        const combined = [parsed.line1, parsed.city, parsed.state, parsed.postalCode]
+                          .filter(Boolean)
+                          .join(', ');
+                        if (combined) setServiceAddress(combined.slice(0, 180));
+                      }
+                    }}
+                  />
+
+                  <textarea
+                    rows={2}
+                    value={serviceNotes}
+                    onChange={(e) => setServiceNotes(e.target.value)}
+                    placeholder="Optional notes (e.g., feed water TDS, under-sink plumbing access)"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={submittingService}
+                    className="w-full py-3 bg-[#0B2559] text-white text-sm font-semibold rounded-full hover:bg-[#0066E6] disabled:opacity-60 transition-colors"
                   >
-                    <option value="10:00 AM - 01:00 PM">10:00 AM - 01:00 PM</option>
-                    <option value="02:00 PM - 05:00 PM">02:00 PM - 05:00 PM</option>
-                    <option value="05:00 PM - 08:00 PM">05:00 PM - 08:00 PM</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  required
-                  value={serviceName}
-                  onChange={(e) => setServiceName(e.target.value)}
-                  placeholder="Contact Name"
-                  className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                />
-                <input
-                  type="tel"
-                  required
-                  value={servicePhone}
-                  onChange={(e) => setServicePhone(e.target.value)}
-                  placeholder="Contact Phone"
-                  className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                />
-              </div>
-
-              <input
-                type="text"
-                required
-                value={serviceAddress}
-                onChange={(e) => setServiceAddress(e.target.value)}
-                placeholder="Complete service address (Apartment, Street, Landmark)"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-              />
-
-              <OpenStreetMapPicker
-                latitude={serviceLat}
-                longitude={serviceLng}
-                onLocationChange={({ lat, lng, addressLabel, parsed }) => {
-                  setServiceLat(lat);
-                  setServiceLng(lng);
-                  if (addressLabel) {
-                    setServiceAddress(addressLabel.slice(0, 180));
-                  } else if (parsed?.line1) {
-                    const combined = [parsed.line1, parsed.city, parsed.state, parsed.postalCode]
-                      .filter(Boolean)
-                      .join(', ');
-                    if (combined) setServiceAddress(combined.slice(0, 180));
-                  }
-                }}
-              />
-
-              <textarea
-                rows={2}
-                value={serviceNotes}
-                onChange={(e) => setServiceNotes(e.target.value)}
-                placeholder="Optional notes (e.g., feed water TDS, under-sink plumbing access)"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-              />
-
-              <button
-                type="submit"
-                disabled={submittingService}
-                className="w-full py-3 bg-[#0B2559] text-white text-sm font-semibold rounded-full hover:bg-[#0066E6] disabled:opacity-60 transition-colors"
-              >
-                {submittingService ? 'Booking Technician...' : 'Confirm Service Booking'}
-              </button>
-            </form>
+                    {submittingService ? 'Booking Technician...' : 'Confirm Service Booking'}
+                  </button>
+                </form>
+              </>
+            )}
           </div>
 
-          <div className="lg:col-span-5 space-y-4">
-            <h2 className="text-lg font-bold text-[#0B2559]">Your Service History</h2>
+          <div className="lg:col-span-5 min-w-0 space-y-4">
+            <h2 className="text-lg font-bold text-[#0B2559]">Your Service History ({serviceBookings.length})</h2>
             {!firebaseUser ? (
               <div className="p-6 bg-[#F4F8FD] border border-sky-100 rounded-2xl space-y-3">
                 <p className="text-sm text-slate-600">Sign in to view and track your service bookings.</p>
@@ -1528,42 +1622,67 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
               </div>
             ) : (
               serviceBookings.map((srv) => (
-                <div key={srv.id} className="p-4 bg-white border border-slate-200 rounded-2xl space-y-2 shadow-2xs">
-                  <div className="flex items-center justify-between gap-2">
+                <div key={srv.id} className="p-4 bg-white border border-slate-200 rounded-2xl space-y-2.5 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-semibold uppercase text-[#0066E6]">
                       {srv.serviceType.replace('_', ' ')}
                     </span>
-                    <span className="text-xs font-mono uppercase text-slate-700">{srv.status}</span>
+                    <span className="text-xs font-mono uppercase font-semibold px-2 py-0.5 rounded-md bg-sky-50 text-[#0B2559] border border-sky-200">
+                      {srv.status}
+                    </span>
                   </div>
-                  <p className="text-sm font-semibold text-slate-900">{srv.productName}</p>
-                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 shrink-0" />
-                    {srv.preferredDate} · {srv.preferredSlot}
-                  </p>
-                  <p className="text-xs text-slate-500 flex items-start gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>{srv.address}</span>
-                  </p>
+                  <p className="text-sm font-semibold text-slate-900 break-words">{srv.productName}</p>
+                  <p className="text-[11px] font-mono text-slate-500 break-all">Booking ID: {srv.id}</p>
+                  <div className="text-xs text-slate-700 space-y-1 pt-1 border-t border-slate-100">
+                    <p className="font-medium text-slate-900">
+                      Contact: {srv.customerName} ({srv.phone})
+                    </p>
+                    <p className="text-slate-600 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 shrink-0 text-[#0066E6]" />
+                      <span className="break-words">
+                        {srv.preferredDate} · {srv.preferredSlot || 'Standard Slot'}
+                      </span>
+                    </p>
+                    <p className="text-slate-600 flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#0066E6]" />
+                      <span className="break-words">{srv.address}</span>
+                    </p>
+                    {typeof srv.latitude === 'number' && typeof srv.longitude === 'number' && (
+                      <p className="text-[11px] font-mono text-slate-500">
+                        GPS Pin: {srv.latitude.toFixed(5)}, {srv.longitude.toFixed(5)}
+                      </p>
+                    )}
+                    {srv.notes && (
+                      <p className="text-xs text-slate-600 break-words">
+                        <span className="font-medium text-slate-800">Notes:</span> {srv.notes}
+                      </p>
+                    )}
+                  </div>
                   {srv.technicianName && (
-                    <p className="text-xs font-medium text-slate-800 pt-1">
+                    <p className="text-xs font-medium text-slate-800 pt-1 border-t border-slate-100">
                       Assigned Technician: {srv.technicianName} ({srv.technicianPhone})
                     </p>
                   )}
                   {(srv.status === 'requested' || srv.status === 'approved') && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await cancelOwnServiceBooking(srv.id);
-                          showToast('Service booking cancelled', 'info');
-                        } catch (err) {
-                          showToast(err instanceof Error ? err.message : 'Unable to cancel booking', 'error');
-                        }
-                      }}
-                      className="text-xs text-red-600 hover:underline pt-1"
-                    >
-                      Cancel Booking
-                    </button>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await cancelOwnServiceBooking(srv.id);
+                            if (lastBookedService?.id === srv.id) {
+                              setLastBookedService(null);
+                            }
+                            showToast('Service booking cancelled', 'info');
+                          } catch (err) {
+                            showToast(err instanceof Error ? err.message : 'Unable to cancel booking', 'error');
+                          }
+                        }}
+                        className="text-xs font-medium text-red-600 hover:underline"
+                      >
+                        Cancel Booking
+                      </button>
+                    </div>
                   )}
                 </div>
               ))

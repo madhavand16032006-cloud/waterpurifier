@@ -286,25 +286,33 @@ export async function createServiceBooking(
 ): Promise<string> {
   const id = makeId('srv');
   const path = `serviceBookings/${id}`;
+  const cleanPayload = {
+    ...booking,
+    id,
+    customerName: booking.customerName.trim().slice(0, 120),
+    phone: booking.phone.trim().slice(0, 24),
+    productName: booking.productName.trim().slice(0, 160),
+    preferredDate: booking.preferredDate.trim().slice(0, 40),
+    preferredSlot: (booking.preferredSlot || '').trim().slice(0, 60),
+    address: booking.address.trim().slice(0, 300),
+    notes: (booking.notes || '').trim().slice(0, 500),
+    status: 'requested' as const,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
   try {
-    await setDoc(doc(db, 'serviceBookings', id), {
-      ...booking,
-      id,
-      status: 'requested',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'serviceBookings', id), cleanPayload);
     const notifId = makeId('notif');
     await setDoc(doc(db, 'notifications', notifId), {
       id: notifId,
       userId: booking.userId,
       title: 'Service Request Received',
-      body: `${booking.serviceType.replace('_', ' ')} booked for ${booking.productName} on ${booking.preferredDate}.`,
+      body: `${cleanPayload.serviceType.replace('_', ' ')} booked for ${cleanPayload.productName} on ${cleanPayload.preferredDate}.`.slice(0, 500),
       type: 'service',
       targetScreen: 'service',
       isRead: false,
       createdAt: serverTimestamp(),
-    });
+    }).catch(() => undefined);
 
     void dispatchEmailSmsNotification({
       eventType: 'service_booked',
