@@ -30,6 +30,8 @@ const FALLBACK_API_BASE =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL?.trim()) ||
   'https://waterpurifier-hazel.vercel.app';
 
+let preferredPaymentBase: string | null = null;
+
 async function getBearerHeaders(): Promise<HeadersInit> {
   const user = auth.currentUser;
   if (!user) {
@@ -54,35 +56,63 @@ function tryParseJson(raw: string): Record<string, unknown> | null {
   }
 }
 
+function getApiTargets(endpointPath: string, pinnedBase?: string | null): Array<{ base: string; url: string }> {
+  if (pinnedBase !== undefined && pinnedBase !== null) {
+    return [{ base: pinnedBase, url: `${pinnedBase}${endpointPath}` }];
+  }
+
+  const isBrowser = typeof window !== 'undefined';
+  const isGitHubPages = isBrowser && window.location.hostname.endsWith('github.io');
+  let isSameAsFallbackOrigin = false;
+  if (isBrowser) {
+    try {
+      isSameAsFallbackOrigin = new URL(FALLBACK_API_BASE).origin === window.location.origin;
+    } catch {
+      isSameAsFallbackOrigin = false;
+    }
+  }
+
+  if (isGitHubPages) {
+    return [{ base: FALLBACK_API_BASE, url: `${FALLBACK_API_BASE}${endpointPath}` }];
+  }
+  if (isSameAsFallbackOrigin) {
+    return [{ base: '', url: endpointPath }];
+  }
+  return [
+    { base: '', url: endpointPath },
+    { base: FALLBACK_API_BASE, url: `${FALLBACK_API_BASE}${endpointPath}` },
+  ];
+}
+
 async function postApiJson<T>(
   endpointPath: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  options?: { pinnedBase?: string | null; rememberBase?: boolean }
 ): Promise<T> {
   const headers = await getBearerHeaders();
-  const isGitHubPages =
-    typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
-
-  const targets = isGitHubPages
-    ? [`${FALLBACK_API_BASE}${endpointPath}`]
-    : [endpointPath, `${FALLBACK_API_BASE}${endpointPath}`];
+  const targets = getApiTargets(endpointPath, options?.pinnedBase);
 
   let lastErrorMessage = 'Unable to reach payment server.';
+  let serverErrorFromPrimary: string | null = null;
 
   for (let i = 0; i < targets.length; i += 1) {
-    const url = targets[i];
+    const { base, url } = targets[i];
     const hasNextFallback = i < targets.length - 1;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
 
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
+        signal: controller.signal,
       });
 
       const rawText = await res.text();
       const parsed = tryParseJson(rawText);
 
-      // If static preview/host returned HTML (e.g. "<!doctype html>") or 404/405, fallback to Vercel API
+      // If static preview/host returned HTML (e.g. "<!doctype html>") or 404/405/502/503, fallback to Vercel API
       if (parsed === null) {
         lastErrorMessage = `Payment endpoint returned non-JSON response (HTTP ${res.status}).`;
         if (hasNextFallback) continue;
@@ -91,10 +121,12 @@ async function postApiJson<T>(
         );
       }
 
-      if ((res.status === 404 || res.status === 405) && hasNextFallback) {
-        lastErrorMessage =
+      if ((res.status === 404 || res.status === 405 || res.status === 502 || res.status === 503) && hasNextFallback) {
+        const msg =
           (typeof parsed.error === 'string' && parsed.error) ||
           `HTTP ${res.status} on ${url}`;
+        serverErrorFromPrimary = msg;
+        lastErrorMessage = msg;
         continue;
       }
 
@@ -105,13 +137,32 @@ async function postApiJson<T>(
         );
       }
 
+      if (options?.rememberBase) {
+        preferredPaymentBase = base;
+      }
+
       return parsed as unknown as T;
     } catch (err) {
-      lastErrorMessage = err instanceof Error ? err.message : 'Network error calling payment API.';
-      if (hasNextFallback && err instanceof TypeError) {
+      const isNetworkOrTimeout =
+        err instanceof TypeError || (err instanceof Error && err.name === 'AbortError');
+      if (hasNextFallback && isNetworkOrTimeout) {
+        lastErrorMessage =
+          err instanceof Error && err.name === 'AbortError'
+            ? 'Payment server timed out.'
+            : 'Network error calling primary payment API.';
         continue;
       }
+      if (isNetworkOrTimeout) {
+        if (serverErrorFromPrimary) {
+          throw new Error(serverErrorFromPrimary);
+        }
+        throw new Error(
+          'Could not connect to the payment server. Refresh the preview page, check your internet connection, and ensure Vercel is deployed.'
+        );
+      }
       throw err;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -122,31 +173,15 @@ export async function createServerPaymentOrder(
   amountInr: number,
   receiptId: string
 ): Promise<CreatedPaymentOrder> {
-  return postApiJson<CreatedPaymentOrder>('/api/payments/create-order', {
-    amountInr,
-    receiptId,
-  });
-}
-
-export async function authorizeSandboxTestPayment(
-  razorpayOrderId: string,
-  outcome: 'success' | 'failure'
-): Promise<{
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-}> {
-  const data = await postApiJson<{
-    authorized?: boolean;
-    error?: string;
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
-  }>('/api/payments/sandbox-authorize', { razorpayOrderId, outcome });
-  if (!data.authorized) {
-    throw new Error(data.error || 'Payment declined in Razorpay.');
-  }
-  return data;
+  preferredPaymentBase = null;
+  return postApiJson<CreatedPaymentOrder>(
+    '/api/payments/create-order',
+    {
+      amountInr,
+      receiptId,
+    },
+    { rememberBase: true }
+  );
 }
 
 export async function verifyServerPayment(payload: {
@@ -156,7 +191,8 @@ export async function verifyServerPayment(payload: {
 }): Promise<VerifiedPaymentResult> {
   const data = await postApiJson<VerifiedPaymentResult & { error?: string }>(
     '/api/payments/verify',
-    payload
+    payload,
+    { pinnedBase: preferredPaymentBase }
   );
   if (!data.verified) {
     throw new Error(data.error || 'Server payment signature verification failed.');

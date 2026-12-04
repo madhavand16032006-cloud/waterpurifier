@@ -1,8 +1,10 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
+
+dotenv.config({ override: true });
 
 const PORT = 3000;
 const app = express();
@@ -22,20 +24,17 @@ function loadFirebaseConfig(): FirebaseAppletConfig {
 
 const firebaseConfig = loadFirebaseConfig();
 
-// Ephemeral server-only secret for Razorpay Sandbox Test Mode when RAZORPAY_KEY_SECRET is unset
-const EPHEMERAL_TEST_HMAC_KEY = crypto.randomBytes(32).toString('hex');
-const getRazorpaySecret = (): string => process.env.RAZORPAY_KEY_SECRET?.trim() || EPHEMERAL_TEST_HMAC_KEY;
-const getRazorpayKeyId = (): string => process.env.RAZORPAY_KEY_ID?.trim() || 'rzp_test_aquapure_sandbox';
+const getRazorpayKeyId = (): string =>
+  process.env.RAZORPAY_KEY_ID?.trim() || process.env.VITE_RAZORPAY_KEY_ID?.trim() || '';
+const getRazorpaySecret = (): string => process.env.RAZORPAY_KEY_SECRET?.trim() || '';
 
 interface TrackedPaymentOrder {
   razorpayOrderId: string;
   amountPaise: number;
   currency: string;
   uid: string;
-  mode: 'razorpay_live_test' | 'sandbox_test';
+  mode: 'razorpay_checkout';
   createdAt: number;
-  testPaymentId?: string;
-  testSignature?: string;
 }
 
 const pendingOrders = new Map<string, TrackedPaymentOrder>();
@@ -97,8 +96,8 @@ async function verifyFirebaseCaller(req: AuthenticatedRequest, res: Response, ne
 }
 
 app.get('/api/health', (_req: Request, res: Response) => {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
-  const secret = process.env.RAZORPAY_KEY_SECRET?.trim() || '';
+  const keyId = getRazorpayKeyId();
+  const secret = getRazorpaySecret();
   const hasKeys = Boolean(keyId && secret);
   const cloudinaryConfigured = Boolean(
     process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
@@ -110,6 +109,8 @@ app.get('/api/health', (_req: Request, res: Response) => {
     status: 'ok',
     service: 'AquaPure Commerce API',
     razorpayConfigured: hasKeys,
+    hasKeyId: Boolean(keyId),
+    hasKeySecret: Boolean(secret),
     razorpayMode: !hasKeys
       ? 'not_configured'
       : keyId.startsWith('rzp_live_')
@@ -148,8 +149,8 @@ app.post('/api/payments/create-order', verifyFirebaseCaller, async (req: Authent
       return;
     }
 
-    const liveKeyId = process.env.RAZORPAY_KEY_ID?.trim();
-    const liveSecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+    const liveKeyId = getRazorpayKeyId();
+    const liveSecret = getRazorpaySecret();
 
     if (!liveKeyId || !liveSecret) {
       res.status(503).json({
@@ -177,8 +178,15 @@ app.post('/api/payments/create-order', verifyFirebaseCaller, async (req: Authent
     });
 
     if (!rzpRes.ok) {
+      if (rzpRes.status === 401) {
+        res.status(502).json({
+          error:
+            'Razorpay rejected the configured Key ID or Key Secret (401 Unauthorized). Re-enter valid Razorpay Test or Live keys in environment variables.',
+        });
+        return;
+      }
       const errText = await rzpRes.text();
-      res.status(502).json({ error: `Razorpay order creation failed: ${errText}` });
+      res.status(502).json({ error: `Razorpay order creation failed (${rzpRes.status}): ${errText}` });
       return;
     }
 
@@ -188,7 +196,7 @@ app.post('/api/payments/create-order', verifyFirebaseCaller, async (req: Authent
       amountPaise: rzpOrder.amount,
       currency: rzpOrder.currency,
       uid: req.caller!.uid,
-      mode: 'razorpay_live_test',
+      mode: 'razorpay_checkout',
       createdAt: Date.now(),
     });
 
@@ -204,51 +212,6 @@ app.post('/api/payments/create-order', verifyFirebaseCaller, async (req: Authent
     console.error('Create order error:', err);
     res.status(500).json({ error: 'Unable to create payment order' });
   }
-});
-
-// Sandbox test mode step: produces a server-signed Razorpay test payment response for success, or decline error for failure
-app.post('/api/payments/sandbox-authorize', verifyFirebaseCaller, (req: AuthenticatedRequest, res: Response) => {
-  const { razorpayOrderId, outcome } = req.body as { razorpayOrderId?: unknown; outcome?: unknown };
-
-  if (typeof razorpayOrderId !== 'string' || !pendingOrders.has(razorpayOrderId)) {
-    res.status(404).json({ error: 'Payment order not found' });
-    return;
-  }
-
-  const order = pendingOrders.get(razorpayOrderId)!;
-  if (order.uid !== req.caller!.uid) {
-    res.status(403).json({ error: 'Order ownership mismatch' });
-    return;
-  }
-  if (order.mode !== 'sandbox_test') {
-    res.status(400).json({ error: 'Sandbox authorization only applies to sandbox test orders' });
-    return;
-  }
-
-  if (outcome !== 'success') {
-    res.status(402).json({
-      authorized: false,
-      errorCode: 'BAD_REQUEST_PAYMENT_DECLINED',
-      error: 'Test bank declined the transaction (Razorpay Test Mode failure simulation).',
-    });
-    return;
-  }
-
-  const paymentId = `pay_test_${crypto.randomBytes(8).toString('hex')}`;
-  const signature = crypto
-    .createHmac('sha256', getRazorpaySecret())
-    .update(`${razorpayOrderId}|${paymentId}`)
-    .digest('hex');
-
-  order.testPaymentId = paymentId;
-  order.testSignature = signature;
-
-  res.json({
-    authorized: true,
-    razorpay_order_id: razorpayOrderId,
-    razorpay_payment_id: paymentId,
-    razorpay_signature: signature,
-  });
 });
 
 app.post('/api/payments/verify', verifyFirebaseCaller, (req: AuthenticatedRequest, res: Response) => {
@@ -267,6 +230,14 @@ app.post('/api/payments/verify', verifyFirebaseCaller, (req: AuthenticatedReques
     !razorpay_signature
   ) {
     res.status(400).json({ verified: false, error: 'Missing payment verification fields' });
+    return;
+  }
+
+  if (!getRazorpaySecret()) {
+    res.status(503).json({
+      verified: false,
+      error: 'Razorpay keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.',
+    });
     return;
   }
 

@@ -1,5 +1,7 @@
 import {
   applyCors,
+  getRazorpayKeyId,
+  getRazorpaySecret,
   verifyFirebaseCaller,
   type ApiRequest,
   type ApiResponse,
@@ -34,8 +36,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  const liveKeyId = process.env.RAZORPAY_KEY_ID?.trim();
-  const liveSecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  const liveKeyId = getRazorpayKeyId();
+  const liveSecret = getRazorpaySecret();
 
   if (!liveKeyId || !liveSecret) {
     res.status(503).json({
@@ -64,8 +66,15 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   });
 
   if (!rzpRes.ok) {
+    if (rzpRes.status === 401) {
+      res.status(502).json({
+        error:
+          'Razorpay rejected the configured Key ID or Key Secret (401 Unauthorized). Re-enter active Razorpay Test or Live keys in Vercel Project Settings -> Environment Variables and redeploy.',
+      });
+      return;
+    }
     const errText = await rzpRes.text();
-    res.status(502).json({ error: `Razorpay order creation failed: ${errText}` });
+    res.status(502).json({ error: `Razorpay order creation failed (${rzpRes.status}): ${errText}` });
     return;
   }
 

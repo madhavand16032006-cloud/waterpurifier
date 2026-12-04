@@ -27,6 +27,7 @@ import {
   auth,
   db,
   ensureMobileUserProfile,
+  formatMobileAuthError,
   submitDealerApplication,
   submitMobileOrder,
 } from '../../services/firebase';
@@ -117,7 +118,7 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
         Alert.alert('Dealer Account Created', 'Verify your email inbox, then submit your GST dealership profile.');
       }
     } catch (err) {
-      Alert.alert('Dealer Auth Failed', err instanceof Error ? err.message : 'Unable to sign in');
+      Alert.alert('Dealer Auth Failed', formatMobileAuthError(err));
     } finally {
       setAuthBusy(false);
     }

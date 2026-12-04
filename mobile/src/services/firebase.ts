@@ -384,3 +384,21 @@ export async function markMobileNotificationRead(notificationId: string): Promis
     // Broadcast ('all') notifications cannot be mutated by non-admins; ignore cleanly
   }
 }
+
+export function formatMobileAuthError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Authentication failed');
+  if (
+    raw.includes('auth/invalid-credential') ||
+    raw.includes('auth/wrong-password') ||
+    raw.includes('auth/user-not-found')
+  ) {
+    return "Incorrect password, or this email signed in with Google on the website and doesn't have an app password yet. Tap 'Forgot Password / Set Password for Google Email' below to set one, or tap 'Create Account' if new.";
+  }
+  if (raw.includes('auth/email-already-in-use')) {
+    return "This email already has an account (possibly via Google Sign-In). Switch to 'Sign In' and tap 'Forgot Password / Set Password for Google Email' to set a password.";
+  }
+  if (raw.includes('auth/too-many-requests')) {
+    return "Too many login attempts. Wait a moment or tap 'Forgot Password / Set Password for Google Email'.";
+  }
+  return raw;
+}

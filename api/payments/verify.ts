@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   applyCors,
+  getRazorpaySecret,
   signHmac,
   verifyFirebaseCaller,
   type ApiRequest,
@@ -16,6 +17,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   const caller = await verifyFirebaseCaller(req, res);
   if (!caller) return;
+
+  if (!getRazorpaySecret()) {
+    res.status(503).json({
+      verified: false,
+      error: 'Razorpay keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.',
+    });
+    return;
+  }
 
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = (req.body || {}) as {
     razorpay_order_id?: unknown;

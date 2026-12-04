@@ -44,15 +44,11 @@ function getFirebaseApiKey(): string {
 }
 
 export function getRazorpayKeyId(): string {
-  return process.env.RAZORPAY_KEY_ID?.trim() || 'rzp_test_aquapure_sandbox';
+  return process.env.RAZORPAY_KEY_ID?.trim() || process.env.VITE_RAZORPAY_KEY_ID?.trim() || '';
 }
 
 export function getRazorpaySecret(): string {
-  return (
-    process.env.RAZORPAY_KEY_SECRET?.trim() ||
-    process.env.RAZORPAY_SANDBOX_SECRET?.trim() ||
-    'aquapure_rzp_test_sandbox_hmac_v1'
-  );
+  return process.env.RAZORPAY_KEY_SECRET?.trim() || '';
 }
 
 export function applyCors(req: ApiRequest, res: ApiResponse): boolean {

@@ -251,6 +251,18 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
                 ) {
                   return true;
                 }
+                if (url.startsWith('intent://')) {
+                  const schemeMatch = url.match(/scheme=([^;]+)/i);
+                  const fallbackMatch = url.match(/S\.browser_fallback_url=([^;]+)/i);
+                  const scheme = schemeMatch?.[1] || 'upi';
+                  const rewritten = `${scheme}://${url.slice('intent://'.length).split('#Intent')[0]}`;
+                  Linking.openURL(rewritten).catch(() => {
+                    if (fallbackMatch?.[1]) {
+                      Linking.openURL(decodeURIComponent(fallbackMatch[1])).catch(() => undefined);
+                    }
+                  });
+                  return false;
+                }
                 Linking.openURL(url).catch(() => undefined);
                 return false;
               }}

@@ -346,7 +346,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     },
     {
       q: 'How are online payments processed during checkout?',
-      a: 'Online payments run on Razorpay Test Mode with server-side HMAC-SHA256 signature verification, alongside Cash on Delivery upon verified doorstep inspection.',
+      a: 'Online payments run on Razorpay Secure Checkout (UPI, Cards, NetBanking) with server-side HMAC-SHA256 signature verification, alongside Cash on Delivery upon verified doorstep inspection.',
     },
     {
       q: 'How do authorized dealers access wholesale pricing?',
@@ -1844,7 +1844,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                 AquaPure Commerce collects account identifiers, delivery addresses, OpenStreetMap service coordinates, and order metadata solely to fulfill product deliveries, dealer partner approvals, and technician service visits.
               </p>
               <p>
-                Personal contact records are strictly access-controlled to the authenticated account owner and authorized platform administrators. Payment card and UPI credentials are processed via Razorpay Test Mode and are never stored on AquaPure servers.
+                Personal contact records are strictly access-controlled to the authenticated account owner and authorized platform administrators. Payment card and UPI credentials are processed via Razorpay Secure Checkout and are never stored on AquaPure servers.
               </p>
             </div>
           )}

@@ -63,6 +63,7 @@ import {
   cancelMobileOrder,
   db,
   ensureMobileUserProfile,
+  formatMobileAuthError,
   markMobileNotificationRead,
   submitMobileOrder,
   submitMobileReview,
@@ -1960,7 +1961,7 @@ export const CustomerAccountScreen: React.FC<{
         );
       }
     } catch (err) {
-      Alert.alert('Authentication Error', err instanceof Error ? err.message : 'Authentication failed');
+      Alert.alert('Authentication Error', formatMobileAuthError(err));
     } finally {
       setBusy(false);
     }
