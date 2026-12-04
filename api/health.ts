@@ -1,3 +1,4 @@
+import { getNotificationChannelStatus } from './_notifications.js';
 import { applyCors, getRazorpayKeyId, getRazorpaySecret, type ApiRequest, type ApiResponse } from './_shared.js';
 
 export default function handler(req: ApiRequest, res: ApiResponse) {
@@ -5,6 +6,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
   const keyId = getRazorpayKeyId();
   const secret = getRazorpaySecret();
   const configured = Boolean(keyId && secret);
+  const notifStatus = getNotificationChannelStatus();
 
   res.status(200).json({
     status: 'ok',
@@ -17,5 +19,6 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       : keyId.startsWith('rzp_live_')
       ? 'razorpay_live'
       : 'razorpay_test_api',
+    ...notifStatus,
   });
 }

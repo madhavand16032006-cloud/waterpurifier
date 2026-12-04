@@ -327,3 +327,80 @@ export async function uploadProductImageCloudinary(file: File): Promise<string> 
   }
   return String(uploadJson.secure_url);
 }
+
+export interface NotificationDispatchPayload {
+  eventType:
+    | 'order_placed'
+    | 'order_status'
+    | 'dealer_applied'
+    | 'dealer_status'
+    | 'service_booked'
+    | 'service_status'
+    | 'admin_broadcast';
+  title: string;
+  message: string;
+  recipientEmail?: string;
+  recipientPhone?: string;
+  notifyAdmin?: boolean;
+  metadata?: Record<string, string | number>;
+}
+
+export interface NotificationDispatchResponse {
+  ok: boolean;
+  email: { sent: boolean; provider: string; reason?: string };
+  sms: { sent: boolean; provider: string; reason?: string };
+  adminAlert: { sent: boolean; reason?: string };
+}
+
+export interface NotificationChannelHealth {
+  emailConfigured: boolean;
+  emailProvider: 'resend' | 'brevo' | 'none';
+  smsConfigured: boolean;
+  smsProvider: 'twilio' | 'fast2sms' | 'none';
+}
+
+export async function dispatchEmailSmsNotification(
+  payload: NotificationDispatchPayload
+): Promise<NotificationDispatchResponse | null> {
+  try {
+    return await postApiJson<NotificationDispatchResponse>(
+      '/api/notifications/dispatch',
+      payload as unknown as Record<string, unknown>
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function getNotificationServerStatus(): Promise<NotificationChannelHealth | null> {
+  const targets = getApiTargets('/api/health');
+  for (const { url } of targets) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(url, { method: 'GET', signal: controller.signal });
+      if (!res.ok) continue;
+      const raw = await res.text();
+      const parsed = tryParseJson(raw);
+      if (!parsed || typeof parsed.emailConfigured !== 'boolean') continue;
+      return {
+        emailConfigured: Boolean(parsed.emailConfigured),
+        emailProvider:
+          parsed.emailProvider === 'resend' || parsed.emailProvider === 'brevo'
+            ? parsed.emailProvider
+            : 'none',
+        smsConfigured: Boolean(parsed.smsConfigured),
+        smsProvider:
+          parsed.smsProvider === 'twilio' || parsed.smsProvider === 'fast2sms'
+            ? parsed.smsProvider
+            : 'none',
+      };
+    } catch {
+      // Try next target
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+

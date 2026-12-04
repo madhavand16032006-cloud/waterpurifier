@@ -80,7 +80,19 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
   const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [razorpayModal, setRazorpayModal] = useState<MobileRazorpaySession | null>(null);
-  const [dealerOrders, setDealerOrders] = useState<Array<{ id: string; orderNumber: string; totalAmount: number; orderStatus: string; paymentStatus: string }>>([]);
+  const [dealerOrders, setDealerOrders] = useState<
+    Array<{
+      id: string;
+      orderNumber: string;
+      totalAmount: number;
+      orderStatus: string;
+      paymentStatus: string;
+      paymentMethod?: string;
+      trackingNote?: string;
+      items?: Array<{ productId?: string; name: string; quantity: number; lineTotal?: number }>;
+      shippingAddress?: { city?: string };
+    }>
+  >([]);
 
   useEffect(() => {
     if (!firebaseUser) {
@@ -446,6 +458,21 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
             <Text style={{ fontWeight: '800', color: colors.warning }}>{dealerProfile.status.toUpperCase()}</Text>.
             {"\n"}Wholesale pricing and bulk MOQ ordering unlock automatically once approved in the Admin Panel.
           </Text>
+          <Pressable
+            onPress={() => {
+              refreshAuthUser()
+                .then(() =>
+                  Alert.alert(
+                    'Status Checked',
+                    `Current status: ${dealerProfile.status.toUpperCase()}. Wholesale unlocks automatically once Admin approves your application.`
+                  )
+                )
+                .catch(() => undefined);
+            }}
+            style={{ backgroundColor: colors.aqua, padding: 14, borderRadius: 10, alignItems: 'center' }}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Refresh Approval Status</Text>
+          </Pressable>
           <Pressable onPress={onBackToCustomer} style={{ backgroundColor: colors.navy, padding: 14, borderRadius: 10, alignItems: 'center' }}>
             <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Return to Customer App</Text>
           </Pressable>
@@ -743,11 +770,23 @@ export const DealerWholesaleScreen: React.FC<{ onBackToCustomer: () => void }> =
           ) : (
             dealerOrders.map((o) => (
               <View key={o.id} style={{ padding: 14, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, gap: 6 }}>
-                <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{o.orderNumber}</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{o.orderNumber}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.aqua }}>{o.orderStatus.toUpperCase()}</Text>
+                </View>
                 <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                  Status: {o.orderStatus.toUpperCase()} · Payment: {o.paymentStatus.toUpperCase()}
+                  Payment: {(o.paymentMethod || 'razorpay').toUpperCase()} ({o.paymentStatus.toUpperCase()})
+                  {o.shippingAddress?.city ? ` · ${o.shippingAddress.city}` : ''}
                 </Text>
-                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.aqua }}>
+                {Array.isArray(o.items) && o.items.length > 0 && (
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                    {o.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}
+                  </Text>
+                )}
+                {o.trackingNote ? (
+                  <Text style={{ fontSize: 11, color: colors.aqua, fontWeight: '600' }}>Update: {o.trackingNote}</Text>
+                ) : null}
+                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.navy }}>
                   ₹{o.totalAmount.toLocaleString('en-IN')}
                 </Text>
               </View>

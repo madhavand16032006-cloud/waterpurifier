@@ -3,6 +3,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  dispatchEmailAndSms,
+  getNotificationChannelStatus,
+  type NotificationDispatchInput,
+} from './api/_notifications.js';
 
 dotenv.config({ override: true });
 
@@ -25,8 +31,12 @@ function loadFirebaseConfig(): FirebaseAppletConfig {
 const firebaseConfig = loadFirebaseConfig();
 
 const getRazorpayKeyId = (): string =>
-  process.env.RAZORPAY_KEY_ID?.trim() || process.env.VITE_RAZORPAY_KEY_ID?.trim() || '';
-const getRazorpaySecret = (): string => process.env.RAZORPAY_KEY_SECRET?.trim() || '';
+  process.env.RAZORPAY_KEY_ID?.trim() ||
+  process.env.RAZORPAY_API_KEY?.trim() ||
+  process.env.VITE_RAZORPAY_KEY_ID?.trim() ||
+  '';
+const getRazorpaySecret = (): string =>
+  process.env.RAZORPAY_KEY_SECRET?.trim() || process.env.RAZORPAY_API_SECRET?.trim() || '';
 
 interface TrackedPaymentOrder {
   razorpayOrderId: string;
@@ -117,6 +127,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
       ? 'razorpay_live'
       : 'razorpay_test_api',
     cloudinaryConfigured,
+    ...getNotificationChannelStatus(),
   });
 });
 
@@ -317,6 +328,65 @@ app.post('/api/media/signature', verifyFirebaseCaller, (req: AuthenticatedReques
     timestamp,
     signature,
   });
+});
+
+app.post('/api/notifications/dispatch', verifyFirebaseCaller, async (req: AuthenticatedRequest, res: Response) => {
+  if (!req.caller?.emailVerified) {
+    res.status(403).json({ error: 'Email verification required before dispatching notifications.' });
+    return;
+  }
+
+  const body = (req.body || {}) as Partial<NotificationDispatchInput>;
+  const allowedEvents = new Set([
+    'order_placed',
+    'order_status',
+    'dealer_applied',
+    'dealer_status',
+    'service_booked',
+    'service_status',
+    'admin_broadcast',
+  ]);
+  const adminOnlyEvents = new Set(['order_status', 'dealer_status', 'service_status', 'admin_broadcast']);
+
+  if (typeof body.eventType !== 'string' || !allowedEvents.has(body.eventType)) {
+    res.status(400).json({ error: 'Invalid notification eventType' });
+    return;
+  }
+  if (typeof body.title !== 'string' || body.title.trim().length < 2 || body.title.length > 140) {
+    res.status(400).json({ error: 'Invalid notification title' });
+    return;
+  }
+  if (typeof body.message !== 'string' || body.message.trim().length < 2 || body.message.length > 1000) {
+    res.status(400).json({ error: 'Invalid notification message' });
+    return;
+  }
+
+  const isAdminCaller = req.caller.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+  if (adminOnlyEvents.has(body.eventType) && !isAdminCaller) {
+    res.status(403).json({ error: 'Only administrators may dispatch status or broadcast notifications.' });
+    return;
+  }
+
+  const recipientEmail = isAdminCaller
+    ? typeof body.recipientEmail === 'string'
+      ? body.recipientEmail.trim()
+      : ''
+    : req.caller.email;
+
+  const result = await dispatchEmailAndSms({
+    eventType: body.eventType as NotificationDispatchInput['eventType'],
+    title: body.title.trim(),
+    message: body.message.trim(),
+    recipientEmail,
+    recipientPhone: typeof body.recipientPhone === 'string' ? body.recipientPhone.trim() : undefined,
+    notifyAdmin: Boolean(body.notifyAdmin),
+    metadata:
+      body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)
+        ? (body.metadata as Record<string, string | number>)
+        : undefined,
+  });
+
+  res.json({ ok: true, ...result });
 });
 
 app.all('/api/*', (_req: Request, res: Response) => {

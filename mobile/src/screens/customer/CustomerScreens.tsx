@@ -1812,6 +1812,8 @@ export const CustomerOrdersScreen: React.FC = () => {
       totalAmount: number;
       orderStatus: string;
       paymentStatus: string;
+      paymentMethod?: string;
+      trackingNote?: string;
       orderType: string;
       items: Array<{ name: string; quantity: number }>;
     }>
@@ -1874,8 +1876,16 @@ export const CustomerOrdersScreen: React.FC = () => {
                 </Text>
               </View>
               <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                Payment: {o.paymentStatus.toUpperCase()} · {o.items?.length || 1} item(s)
+                Payment: {(o.paymentMethod || 'razorpay').toUpperCase()} ({o.paymentStatus.toUpperCase()}) · {o.items?.length || 1} item(s)
               </Text>
+              {Array.isArray(o.items) && o.items.length > 0 && (
+                <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                  {o.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}
+                </Text>
+              )}
+              {o.trackingNote ? (
+                <Text style={{ fontSize: 11, color: colors.aqua, fontWeight: '600' }}>Update: {o.trackingNote}</Text>
+              ) : null}
               <Text style={{ fontSize: 15, fontWeight: '700', color: colors.navy }}>
                 Total: ₹{o.totalAmount.toLocaleString('en-IN')}
               </Text>

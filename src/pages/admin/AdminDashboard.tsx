@@ -15,11 +15,13 @@ import {
   ChevronDown,
   ClipboardList,
   Database,
+  ExternalLink,
   FileText,
   FolderTree,
   LayoutDashboard,
   Package,
   Plus,
+  RefreshCw,
   ShieldAlert,
   Tag,
   Trash2,
@@ -30,7 +32,9 @@ import {
 import { useApp } from '../../context/AppContext';
 import { ASSET_IMAGES } from '../../data/seedProducts';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../firebase';
+import firebaseConfig from '../../../firebase-applet-config.json';
 import {
+  FIRESTORE_EXPLORER_COLLECTIONS,
   adminDeleteBanner,
   adminDeleteCoupon,
   adminDeleteProduct,
@@ -44,10 +48,17 @@ import {
   adminUpdateServiceBooking,
   fetchAdminLogs,
   fetchAllInventory,
+  fetchFirestoreCollectionDocs,
   makeId,
   seedFullCatalogToFirestore,
+  type FirestoreDocumentPreview,
+  type FirestoreExplorerCollection,
 } from '../../services/firestoreService';
-import { uploadProductImageCloudinary } from '../../services/paymentService';
+import {
+  getNotificationServerStatus,
+  uploadProductImageCloudinary,
+  type NotificationChannelHealth,
+} from '../../services/paymentService';
 import type {
   AdminLog,
   Banner,
@@ -70,12 +81,14 @@ type AdminSection =
   | 'customers'
   | 'promotions'
   | 'notifications'
+  | 'database'
   | 'logs';
 
 export const AdminDashboard: React.FC = () => {
   const {
     firebaseUser,
     isAdmin,
+    setPortal,
     products,
     categories,
     banners,
@@ -119,13 +132,36 @@ export const AdminDashboard: React.FC = () => {
 
   // Notification broadcast state
   const [notifTarget, setNotifTarget] = useState('all');
+  const [notifEmail, setNotifEmail] = useState('');
+  const [notifPhone, setNotifPhone] = useState('');
   const [notifTitle, setNotifTitle] = useState('');
   const [notifBody, setNotifBody] = useState('');
   const [notifType, setNotifType] = useState<'promo' | 'order' | 'dealer' | 'service'>('promo');
+  const [channelHealth, setChannelHealth] = useState<NotificationChannelHealth | null>(null);
 
   // Technician assignment input map
   const [techNameMap, setTechNameMap] = useState<Record<string, string>>({});
   const [techPhoneMap, setTechPhoneMap] = useState<Record<string, string>>({});
+
+  // Firestore database viewer state
+  const [dbCollection, setDbCollection] = useState<FirestoreExplorerCollection>('orders');
+  const [dbDocs, setDbDocs] = useState<FirestoreDocumentPreview[]>([]);
+  const [dbLoading, setDbLoading] = useState(false);
+  const [dbError, setDbError] = useState<string | null>(null);
+
+  const loadDatabaseCollection = React.useCallback(async (colName: FirestoreExplorerCollection) => {
+    setDbLoading(true);
+    setDbError(null);
+    try {
+      const docs = await fetchFirestoreCollectionDocs(colName);
+      setDbDocs(docs);
+    } catch (err) {
+      setDbError(err instanceof Error ? err.message : 'Unable to load collection');
+      setDbDocs([]);
+    } finally {
+      setDbLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -135,7 +171,13 @@ export const AdminDashboard: React.FC = () => {
     if (section === 'inventory') {
       fetchAllInventory().then(setInventoryList).catch(console.error);
     }
-  }, [isAdmin, section]);
+    if (section === 'notifications') {
+      getNotificationServerStatus().then(setChannelHealth).catch(() => undefined);
+    }
+    if (section === 'database') {
+      loadDatabaseCollection(dbCollection).catch(() => undefined);
+    }
+  }, [isAdmin, section, dbCollection, loadDatabaseCollection]);
 
   const kpis = useMemo(() => {
     const paidOrders = allOrders.filter((o) => o.orderStatus !== 'cancelled' && o.orderStatus !== 'rejected');
@@ -293,6 +335,7 @@ export const AdminDashboard: React.FC = () => {
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'promotions', label: 'Coupons & Banners', icon: Tag },
     { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'database', label: 'Firestore Database', icon: Database },
     { id: 'logs', label: 'Audit Logs', icon: FileText },
   ];
 
@@ -343,6 +386,16 @@ export const AdminDashboard: React.FC = () => {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileNavOpen(false);
+                setPortal('customer');
+              }}
+              className="col-span-2 flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg bg-white/10 text-sky-200 hover:bg-white/20"
+            >
+              Back to Storefront
+            </button>
           </div>
         )}
       </div>
@@ -376,6 +429,13 @@ export const AdminDashboard: React.FC = () => {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setPortal('customer')}
+            className="mt-4 px-3 py-2 text-xs font-semibold rounded-lg bg-white/10 text-sky-200 hover:bg-white/20 hover:text-white text-left transition-colors"
+          >
+            Back to Storefront
+          </button>
         </nav>
       </aside>
 
@@ -855,19 +915,32 @@ export const AdminDashboard: React.FC = () => {
         {/* ORDERS */}
         {section === 'orders' && (
           <div className="space-y-4">
-            <h1 className="text-xl font-bold text-[#0A1D37]">Order Fulfillment Workflow</h1>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h1 className="text-xl font-bold text-[#0A1D37]">Order Fulfillment Workflow</h1>
+              <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
+                Live Firestore Sync · {allOrders.length} orders
+              </span>
+            </div>
             {allOrders.length === 0 ? (
               <p className="text-sm text-slate-500">No orders placed yet.</p>
             ) : (
               <div className="space-y-3">
                 {allOrders.map((order) => (
                   <div key={order.id} className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="space-y-1 min-w-0">
+                    <div className="space-y-1.5 min-w-0">
                       <p className="text-sm font-bold font-mono text-[#0A1D37]">
                         {order.orderNumber} · {order.orderType.toUpperCase()}
                       </p>
                       <p className="text-xs text-slate-600 break-words">
-                        {order.customerEmail} · {order.items.length} line items · Payment: {order.paymentMethod} ({order.paymentStatus})
+                        {order.shippingAddress?.recipientName || order.shippingAddress?.fullName || 'Customer'} ({order.shippingAddress?.phone || 'No phone'}) · {order.customerEmail} ·{' '}
+                        {[order.shippingAddress?.city, order.shippingAddress?.state].filter(Boolean).join(', ')}
+                      </p>
+                      <p className="text-xs text-slate-700 break-words">
+                        Items: {order.items.map((item) => `${item.quantity} x ${item.name}`).join(', ')}
+                      </p>
+                      <p className="text-xs text-slate-600 font-mono break-all">
+                        Payment: {order.paymentMethod.toUpperCase()} ({order.paymentStatus.toUpperCase()})
+                        {order.razorpayPaymentId ? ` · Razorpay ID: ${order.razorpayPaymentId}` : ''}
                       </p>
                       <p className="text-xs font-mono font-semibold text-slate-900">
                         Total: INR {order.totalAmount.toLocaleString('en-IN')} · Current: {order.orderStatus.toUpperCase()}
@@ -1285,7 +1358,23 @@ export const AdminDashboard: React.FC = () => {
         {/* NOTIFICATIONS */}
         {section === 'notifications' && (
           <div className="max-w-xl bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
-            <h1 className="text-xl font-bold text-[#0A1D37]">Send Push &amp; In-App Notification</h1>
+            <h1 className="text-xl font-bold text-[#0A1D37]">Send In-App, Email &amp; SMS Notification</h1>
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+              <p className="font-semibold text-slate-900">Notification Delivery Channels</p>
+              <p>In-App &amp; Push Firestore Sync: Active</p>
+              <p>
+                Email Delivery:{' '}
+                {channelHealth?.emailConfigured
+                  ? `Ready (${channelHealth.emailProvider})`
+                  : 'Add RESEND_API_KEY or BREVO_API_KEY in Vercel Environment Variables'}
+              </p>
+              <p>
+                SMS Delivery:{' '}
+                {channelHealth?.smsConfigured
+                  ? `Ready (${channelHealth.smsProvider})`
+                  : 'Add FAST2SMS_API_KEY or TWILIO_* in Vercel Environment Variables'}
+              </p>
+            </div>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -1294,15 +1383,28 @@ export const AdminDashboard: React.FC = () => {
                   return;
                 }
                 try {
-                  await adminSendNotification({
+                  const dispatchRes = await adminSendNotification({
                     userId: notifTarget.trim() || 'all',
                     title: notifTitle,
                     body: notifBody,
                     type: notifType,
+                    recipientEmail: notifEmail.trim() || undefined,
+                    recipientPhone: notifPhone.trim() || undefined,
                   });
                   setNotifTitle('');
                   setNotifBody('');
-                  showToast('Notification dispatched to Firestore', 'success');
+                  setNotifEmail('');
+                  setNotifPhone('');
+                  const sentExtras = [
+                    dispatchRes?.email?.sent ? 'Email' : null,
+                    dispatchRes?.sms?.sent ? 'SMS' : null,
+                  ].filter(Boolean);
+                  showToast(
+                    sentExtras.length > 0
+                      ? `Notification saved to Firestore & sent via ${sentExtras.join(' + ')}`
+                      : 'Notification dispatched to Firestore',
+                    'success'
+                  );
                 } catch (err) {
                   showToast(err instanceof Error ? err.message : 'Unable to send notification', 'error');
                 }
@@ -1317,6 +1419,22 @@ export const AdminDashboard: React.FC = () => {
                   value={notifTarget}
                   onChange={(e) => setNotifTarget(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="email"
+                  value={notifEmail}
+                  onChange={(e) => setNotifEmail(e.target.value)}
+                  placeholder="Optional Recipient Email"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="tel"
+                  value={notifPhone}
+                  onChange={(e) => setNotifPhone(e.target.value)}
+                  placeholder="Optional Phone (+91...)"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                 />
               </div>
               <select
@@ -1349,6 +1467,90 @@ export const AdminDashboard: React.FC = () => {
                 Send Notification
               </button>
             </form>
+          </div>
+        )}
+
+        {/* FIRESTORE DATABASE EXPLORER */}
+        {section === 'database' && (
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <h1 className="text-xl font-bold text-[#0A1D37]">Firebase Firestore Database</h1>
+                <p className="text-xs text-slate-600 font-mono break-all">
+                  Project: {firebaseConfig.projectId} · Database: {firebaseConfig.firestoreDatabaseId}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={dbLoading}
+                  onClick={() => loadDatabaseCollection(dbCollection)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-300 rounded-lg hover:bg-slate-200"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${dbLoading ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+                <a
+                  href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0A1D37] text-white rounded-lg hover:bg-[#132B4D]"
+                >
+                  Open Firebase Console
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {FIRESTORE_EXPLORER_COLLECTIONS.map((colName) => (
+                <button
+                  key={colName}
+                  type="button"
+                  onClick={() => setDbCollection(colName)}
+                  className={`px-3 py-1.5 text-xs font-mono font-semibold rounded-lg border transition-colors ${
+                    dbCollection === colName
+                      ? 'bg-[#0284C7] text-white border-[#0284C7]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {colName}
+                </button>
+              ))}
+            </div>
+
+            {dbError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 font-mono break-all">
+                {dbError}
+              </div>
+            )}
+
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                <span className="font-mono font-bold text-[#0A1D37]">
+                  Collection: /{dbCollection}
+                </span>
+                <span className="text-slate-600">
+                  {dbLoading ? 'Loading...' : `${dbDocs.length} document(s) loaded`}
+                </span>
+              </div>
+              {dbDocs.length === 0 && !dbLoading ? (
+                <p className="p-6 text-sm text-slate-500">No documents found in /{dbCollection}.</p>
+              ) : (
+                <div className="divide-y divide-slate-200 max-h-[600px] overflow-y-auto">
+                  {dbDocs.map((docItem) => (
+                    <div key={docItem.id} className="p-4 space-y-2">
+                      <p className="text-xs font-mono font-bold text-[#0284C7]">
+                        /{dbCollection}/{docItem.id}
+                      </p>
+                      <pre className="text-[11px] leading-relaxed font-mono bg-slate-50 border border-slate-200 rounded-lg p-3 overflow-x-auto text-slate-800">
+                        {JSON.stringify(docItem.data, null, 2)}
+                      </pre>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

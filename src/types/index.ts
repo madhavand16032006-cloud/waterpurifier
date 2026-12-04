@@ -6,6 +6,7 @@ export interface SavedAddress {
   id: string;
   label: string;
   recipientName: string;
+  fullName?: string;
   phone: string;
   line1: string;
   city: string;

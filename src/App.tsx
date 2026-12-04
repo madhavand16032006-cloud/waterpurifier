@@ -31,7 +31,6 @@ const AquaPureShell: React.FC = () => {
     portal,
     setPortal,
     firebaseUser,
-    isAdmin,
     products,
     openAuthModal,
     addToCart,
@@ -39,7 +38,6 @@ const AquaPureShell: React.FC = () => {
     dealerCartItems,
     wishlistIds,
     toast,
-    showToast,
   } = useApp();
 
   const [customerTab, setCustomerTab] = useState<CustomerTab>('home');
@@ -87,22 +85,20 @@ const AquaPureShell: React.FC = () => {
           setPortal('admin');
           setMobileMenuOpen(false);
           setMobileSearchOpen(false);
-          showToast('Admin Panel opened', 'info');
-        } else if (key === 'n' || (key === 'z' && !isEditingText)) {
+        } else if (key === 'z' && !isEditingText) {
           e.preventDefault();
           e.stopPropagation();
           setSelectedProduct(null);
           setPortal('dealer');
           setMobileMenuOpen(false);
           setMobileSearchOpen(false);
-          showToast('Dealer Portal opened', 'info');
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [mobileMenuOpen, selectedProduct, setPortal, showToast]);
+  }, [mobileMenuOpen, selectedProduct, setPortal]);
 
   const navigateCustomer = (tab: CustomerTab) => {
     setSelectedProduct(null);
@@ -332,21 +328,6 @@ const AquaPureShell: React.FC = () => {
               </button>
             )}
 
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setSelectedProduct(null);
-                  setPortal(portal === 'admin' ? 'customer' : 'admin');
-                }}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 min-h-[38px] text-xs font-semibold text-[#0B2559] bg-sky-50 border border-sky-200 rounded-full hover:bg-sky-100 transition-colors whitespace-nowrap shrink-0"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#0066E6]" />
-                <span>{portal === 'admin' ? 'Storefront' : 'Admin Panel'}</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => {
@@ -508,28 +489,6 @@ const AquaPureShell: React.FC = () => {
                 );
               })}
 
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setSelectedProduct(null);
-                    setPortal('admin');
-                  }}
-                  className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left bg-[#0B2559] text-white mt-2"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-4 h-4 text-sky-300" />
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold leading-tight">Admin Panel</p>
-                    <p className="text-[11px] text-sky-200 truncate mt-0.5">
-                      Manage catalog, orders &amp; dealers
-                    </p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-sky-200 shrink-0" />
-                </button>
-              )}
             </nav>
 
             <div className="px-4 py-3 border-t border-slate-100 bg-[#F8FBFF] text-[11px] text-slate-500 flex items-center justify-between shrink-0">

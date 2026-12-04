@@ -192,6 +192,39 @@ async function requireVerifiedSession(): Promise<User> {
   return latestUser;
 }
 
+export async function dispatchMobileEmailSmsNotification(payload: {
+  eventType: 'order_placed' | 'dealer_applied' | 'service_booked';
+  title: string;
+  message: string;
+  recipientEmail?: string;
+  recipientPhone?: string;
+  notifyAdmin?: boolean;
+  metadata?: Record<string, string | number>;
+}): Promise<void> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return;
+    const token = await user.getIdToken();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      await fetch(`${API_BASE_URL}/api/notifications/dispatch`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    // Non-blocking notification dispatch; Firestore write remains source of truth
+  }
+}
+
 export async function submitMobileOrder(input: SubmitOrderInput): Promise<{ id: string; orderNumber: string }> {
   const user = await requireVerifiedSession();
 
@@ -224,8 +257,41 @@ export async function submitMobileOrder(input: SubmitOrderInput): Promise<{ id: 
     payload.paymentVerificationToken = input.paymentVerificationToken.trim().slice(0, 200);
   }
 
+  const recordOrderNotification = async () => {
+    const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const bodyText = `Your ${input.orderType} order (${input.items.length} item type(s)) totaling INR ${Math.round(
+      input.totalAmount
+    ).toLocaleString('en-IN')} has been placed.`;
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      userId: user.uid,
+      title: `Order ${orderNumber} Confirmed`,
+      body: bodyText.slice(0, 500),
+      type: 'order',
+      targetScreen: 'orders',
+      isRead: false,
+      createdAt: serverTimestamp(),
+    }).catch(() => undefined);
+
+    void dispatchMobileEmailSmsNotification({
+      eventType: 'order_placed',
+      title: `Order ${orderNumber} Confirmed`,
+      message: bodyText,
+      recipientEmail: user.email || undefined,
+      recipientPhone: input.shippingAddress.phone,
+      notifyAdmin: true,
+      metadata: {
+        Order: orderNumber,
+        Channel: input.orderType.toUpperCase(),
+        Total: `INR ${Math.round(input.totalAmount).toLocaleString('en-IN')}`,
+        Payment: `${input.paymentMethod.toUpperCase()} (${input.paymentStatus.toUpperCase()})`,
+      },
+    });
+  };
+
   try {
     await setDoc(doc(db, 'orders', id), payload);
+    await recordOrderNotification();
     return { id, orderNumber };
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : '';
@@ -235,6 +301,7 @@ export async function submitMobileOrder(input: SubmitOrderInput): Promise<{ id: 
       await new Promise((resolve) => setTimeout(resolve, 250));
       try {
         await setDoc(doc(db, 'orders', id), payload);
+        await recordOrderNotification();
         return { id, orderNumber };
       } catch (retryErr) {
         handleFirestoreError(retryErr, OperationType.CREATE, `orders/${id}`);
@@ -293,6 +360,32 @@ export async function submitMobileServiceBooking(input: SubmitServiceBookingInpu
 
   try {
     await setDoc(doc(db, 'serviceBookings', id), payload);
+    const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const bodyText = `${input.serviceType.replace('_', ' ')} booked for ${input.productName} on ${input.preferredDate}.`;
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      userId: user.uid,
+      title: 'Service Request Received',
+      body: bodyText.slice(0, 500),
+      type: 'service',
+      targetScreen: 'service',
+      isRead: false,
+      createdAt: serverTimestamp(),
+    }).catch(() => undefined);
+
+    void dispatchMobileEmailSmsNotification({
+      eventType: 'service_booked',
+      title: 'Service Request Received',
+      message: bodyText,
+      recipientEmail: user.email || undefined,
+      recipientPhone: input.phone,
+      notifyAdmin: true,
+      metadata: {
+        Service: input.serviceType.replace('_', ' ').toUpperCase(),
+        Product: input.productName,
+        Date: input.preferredDate,
+      },
+    });
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `serviceBookings/${id}`);
@@ -331,6 +424,31 @@ export async function submitDealerApplication(input: {
 
   try {
     await setDoc(doc(db, 'dealers', user.uid), payload);
+    const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const bodyText = `Your B2B dealership application for ${input.businessName.trim()} (${input.gstNumber.trim().toUpperCase()}) is pending Admin verification.`;
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      userId: user.uid,
+      title: 'Dealer Application Submitted',
+      body: bodyText.slice(0, 500),
+      type: 'dealer',
+      targetScreen: 'dealer',
+      isRead: false,
+      createdAt: serverTimestamp(),
+    }).catch(() => undefined);
+
+    void dispatchMobileEmailSmsNotification({
+      eventType: 'dealer_applied',
+      title: 'Dealer Application Submitted',
+      message: bodyText,
+      recipientEmail: user.email || undefined,
+      recipientPhone: input.phone,
+      notifyAdmin: true,
+      metadata: {
+        Business: input.businessName.trim(),
+        GSTIN: input.gstNumber.trim().toUpperCase(),
+      },
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `dealers/${user.uid}`);
   }

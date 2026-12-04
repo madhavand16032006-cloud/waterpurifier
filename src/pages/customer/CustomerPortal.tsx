@@ -71,8 +71,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const {
     firebaseUser,
     userProfile,
-    isAdmin,
-    setPortal,
     products,
     categories,
     banners,
@@ -349,8 +347,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
       a: 'Online payments run on Razorpay Secure Checkout (UPI, Cards, NetBanking) with server-side HMAC-SHA256 signature verification, alongside Cash on Delivery upon verified doorstep inspection.',
     },
     {
-      q: 'How do authorized dealers access wholesale pricing?',
-      a: 'Register via the Dealer Portal with your business GSTIN and warehouse address. Once an administrator approves your account, wholesale pricing and bulk order quantities unlock automatically.',
+      q: 'How often should RO filters and membranes be replaced?',
+      a: 'Sediment and carbon pre-filters are typically replaced every 6 to 12 months depending on input water turbidity, while RO membranes last 18 to 24 months. Genuine AquaPure filter kits are available in our catalog.',
     },
   ];
 
@@ -1586,7 +1584,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                       {userProfile?.displayName || firebaseUser.displayName}
                     </p>
                     <p className="text-xs text-slate-500 truncate">
-                      {firebaseUser.email} · Role: {userProfile?.role || 'customer'}
+                      {firebaseUser.email}
                     </p>
                   </div>
                   <button
@@ -1597,24 +1595,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                     Sign Out
                   </button>
                 </div>
-
-                {isAdmin && (
-                  <div className="p-4 bg-[#0B2559] text-white rounded-2xl flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold">Administrator Console</p>
-                      <p className="text-xs text-sky-200">
-                        Manage products, prices, inventory, orders, and dealers.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setPortal('admin')}
-                      className="px-4 py-2 text-xs font-bold bg-[#0066E6] hover:bg-sky-500 text-white rounded-full whitespace-nowrap"
-                    >
-                      Open Admin Panel
-                    </button>
-                  </div>
-                )}
 
                 {!firebaseUser.emailVerified && (
                   <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-2.5 text-xs text-amber-900">
@@ -1841,10 +1821,10 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
             <div className="p-6 bg-white border border-slate-200 rounded-2xl space-y-3 text-sm text-slate-600 leading-relaxed">
               <h2 className="text-lg font-bold text-[#0B2559]">Privacy Policy</h2>
               <p>
-                AquaPure Commerce collects account identifiers, delivery addresses, OpenStreetMap service coordinates, and order metadata solely to fulfill product deliveries, dealer partner approvals, and technician service visits.
+                AquaPure Commerce collects account identifiers, delivery addresses, OpenStreetMap service coordinates, and order metadata solely to fulfill product deliveries and technician service visits.
               </p>
               <p>
-                Personal contact records are strictly access-controlled to the authenticated account owner and authorized platform administrators. Payment card and UPI credentials are processed via Razorpay Secure Checkout and are never stored on AquaPure servers.
+                Personal contact records are strictly access-controlled to the authenticated account owner. Payment card and UPI credentials are processed via Razorpay Secure Checkout and are never stored on AquaPure servers.
               </p>
             </div>
           )}
@@ -1856,7 +1836,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                 All water purification systems and components carry manufacturer warranty coverage ranging from 3 months (consumable spun filters) to 36 months (stainless steel RO purifiers).
               </p>
               <p>
-                Dealer wholesale pricing and bulk order placement require active business verification (GSTIN) and administrator approval. Unapproved or suspended dealer accounts are restricted from placing B2B orders.
+                Orders placed before 2:00 PM IST ship same business day from regional hubs. Warranty service visits can be scheduled directly from the Book Service tab.
               </p>
             </div>
           )}

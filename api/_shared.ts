@@ -44,11 +44,16 @@ function getFirebaseApiKey(): string {
 }
 
 export function getRazorpayKeyId(): string {
-  return process.env.RAZORPAY_KEY_ID?.trim() || process.env.VITE_RAZORPAY_KEY_ID?.trim() || '';
+  return (
+    process.env.RAZORPAY_KEY_ID?.trim() ||
+    process.env.RAZORPAY_API_KEY?.trim() ||
+    process.env.VITE_RAZORPAY_KEY_ID?.trim() ||
+    ''
+  );
 }
 
 export function getRazorpaySecret(): string {
-  return process.env.RAZORPAY_KEY_SECRET?.trim() || '';
+  return process.env.RAZORPAY_KEY_SECRET?.trim() || process.env.RAZORPAY_API_SECRET?.trim() || '';
 }
 
 export function applyCors(req: ApiRequest, res: ApiResponse): boolean {

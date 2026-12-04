@@ -26,6 +26,10 @@ import {
   SEED_COUPONS,
   SEED_PRODUCTS,
 } from '../data/seedProducts';
+import {
+  dispatchEmailSmsNotification,
+  type NotificationDispatchResponse,
+} from './paymentService';
 import type {
   AdminLog,
   AppNotification,
@@ -164,6 +168,31 @@ export async function registerDealerApplication(input: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    const notifId = makeId('notif');
+    await setDoc(doc(db, 'notifications', notifId), {
+      id: notifId,
+      userId: input.uid,
+      title: 'Dealer Application Submitted',
+      body: `Your B2B dealership application for ${input.businessName.trim()} (${input.gstNumber.trim().toUpperCase()}) is pending Admin verification.`,
+      type: 'dealer',
+      targetScreen: 'dealer',
+      isRead: false,
+      createdAt: serverTimestamp(),
+    }).catch(() => undefined);
+
+    void dispatchEmailSmsNotification({
+      eventType: 'dealer_applied',
+      title: 'Dealer Application Submitted',
+      message: `${input.businessName.trim()} (${input.gstNumber.trim().toUpperCase()}) applied for B2B wholesale partnership and is pending Admin approval.`,
+      recipientEmail: input.email,
+      recipientPhone: input.phone,
+      notifyAdmin: true,
+      metadata: {
+        Business: input.businessName.trim(),
+        GSTIN: input.gstNumber.trim().toUpperCase(),
+        City: `${input.city.trim()}, ${input.state.trim()}`,
+      },
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
   }
@@ -217,6 +246,24 @@ export async function createOrderInFirestore(orderData: Omit<Order, 'createdAt' 
       isRead: false,
       createdAt: serverTimestamp(),
     });
+
+    const isFailedPayment = orderData.paymentStatus === 'failed';
+    void dispatchEmailSmsNotification({
+      eventType: 'order_placed',
+      title: `Order ${orderData.orderNumber} ${isFailedPayment ? 'Payment Failed' : 'Confirmed'}`,
+      message: isFailedPayment
+        ? `Payment failed for order ${orderData.orderNumber}. Please retry checkout from your order history.`
+        : `Your ${orderData.orderType} order (${orderData.items.length} item type(s)) totaling INR ${orderData.totalAmount.toLocaleString('en-IN')} has been placed.`,
+      recipientEmail: orderData.customerEmail,
+      recipientPhone: orderData.shippingAddress?.phone,
+      notifyAdmin: !isFailedPayment,
+      metadata: {
+        Order: orderData.orderNumber,
+        Channel: orderData.orderType.toUpperCase(),
+        Total: `INR ${orderData.totalAmount.toLocaleString('en-IN')}`,
+        Payment: `${orderData.paymentMethod.toUpperCase()} (${orderData.paymentStatus.toUpperCase()})`,
+      },
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
   }
@@ -257,6 +304,19 @@ export async function createServiceBooking(
       targetScreen: 'service',
       isRead: false,
       createdAt: serverTimestamp(),
+    });
+
+    void dispatchEmailSmsNotification({
+      eventType: 'service_booked',
+      title: 'Service Request Received',
+      message: `${booking.serviceType.replace('_', ' ')} booked for ${booking.productName} on ${booking.preferredDate}.`,
+      recipientPhone: booking.phone,
+      notifyAdmin: true,
+      metadata: {
+        Service: booking.serviceType.replace('_', ' ').toUpperCase(),
+        Product: booking.productName,
+        Date: booking.preferredDate,
+      },
     });
     return id;
   } catch (err) {
@@ -511,6 +571,19 @@ export async function adminUpdateOrderStatus(
       order.id,
       `Order ${order.orderNumber} transitioned from ${order.orderStatus} to ${newStatus}`
     );
+
+    void dispatchEmailSmsNotification({
+      eventType: 'order_status',
+      title: `Order ${order.orderNumber} ${newStatus.toUpperCase()}`,
+      message: trackingNote || `Your order status has been updated to ${newStatus.toUpperCase()}.`,
+      recipientEmail: order.customerEmail,
+      recipientPhone: order.shippingAddress?.phone,
+      metadata: {
+        Order: order.orderNumber,
+        Status: newStatus.toUpperCase(),
+        Total: `INR ${order.totalAmount.toLocaleString('en-IN')}`,
+      },
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -528,15 +601,22 @@ export async function adminUpdateDealerStatus(
       discountTier: discountTier || dealer.discountTier || 'Standard Wholesale',
       updatedAt: serverTimestamp(),
     });
+    if (newStatus === 'approved') {
+      await updateDoc(doc(db, 'users', dealer.uid), {
+        role: 'dealer',
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+    }
     const notifId = makeId('notif');
+    const dealerMsg =
+      newStatus === 'approved'
+        ? `Congratulations ${dealer.businessName}! Your dealer account is approved for wholesale bulk ordering.`
+        : `Your dealer account status has been updated to ${newStatus}. Contact partner support for details.`;
     await setDoc(doc(db, 'notifications', notifId), {
       id: notifId,
       userId: dealer.uid,
       title: `Dealer Account ${newStatus.toUpperCase()}`,
-      body:
-        newStatus === 'approved'
-          ? `Congratulations ${dealer.businessName}! Your dealer account is approved for wholesale bulk ordering.`
-          : `Your dealer account status has been updated to ${newStatus}. Contact partner support for details.`,
+      body: dealerMsg,
       type: 'dealer',
       targetScreen: 'dealer',
       isRead: false,
@@ -548,6 +628,20 @@ export async function adminUpdateDealerStatus(
       dealer.uid,
       `Dealer ${dealer.businessName} (${dealer.gstNumber}) status changed to ${newStatus}`
     );
+
+    void dispatchEmailSmsNotification({
+      eventType: 'dealer_status',
+      title: `Dealer Account ${newStatus.toUpperCase()}`,
+      message: dealerMsg,
+      recipientEmail: dealer.email,
+      recipientPhone: dealer.phone,
+      metadata: {
+        Business: dealer.businessName,
+        GSTIN: dealer.gstNumber,
+        Status: newStatus.toUpperCase(),
+        Tier: discountTier || dealer.discountTier || 'Standard Wholesale',
+      },
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -568,13 +662,14 @@ export async function adminUpdateServiceBooking(
       updatedAt: serverTimestamp(),
     });
     const notifId = makeId('notif');
+    const serviceMsg = technicianName
+      ? `Technician ${technicianName} (${technicianPhone || 'Support'}) assigned for ${booking.productName}.`
+      : `Your ${booking.serviceType.replace('_', ' ')} request is now ${newStatus.replace('_', ' ')}.`;
     await setDoc(doc(db, 'notifications', notifId), {
       id: notifId,
       userId: booking.userId,
       title: `Service Booking ${newStatus.replace('_', ' ').toUpperCase()}`,
-      body: technicianName
-        ? `Technician ${technicianName} (${technicianPhone || 'Support'}) assigned for ${booking.productName}.`
-        : `Your ${booking.serviceType.replace('_', ' ')} request is now ${newStatus.replace('_', ' ')}.`,
+      body: serviceMsg,
       type: 'service',
       targetScreen: 'service',
       isRead: false,
@@ -586,6 +681,18 @@ export async function adminUpdateServiceBooking(
       booking.id,
       `Service ${booking.id} updated to ${newStatus}${technicianName ? ` (Tech: ${technicianName})` : ''}`
     );
+
+    void dispatchEmailSmsNotification({
+      eventType: 'service_status',
+      title: `Service Booking ${newStatus.replace('_', ' ').toUpperCase()}`,
+      message: serviceMsg,
+      recipientPhone: booking.phone,
+      metadata: {
+        Service: booking.serviceType.replace('_', ' ').toUpperCase(),
+        Product: booking.productName,
+        Status: newStatus.replace('_', ' ').toUpperCase(),
+      },
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -666,7 +773,9 @@ export async function adminSendNotification(input: {
   title: string;
   body: string;
   type: AppNotification['type'];
-}): Promise<void> {
+  recipientEmail?: string;
+  recipientPhone?: string;
+}): Promise<NotificationDispatchResponse | null> {
   const id = makeId('notif');
   const path = `notifications/${id}`;
   try {
@@ -686,6 +795,17 @@ export async function adminSendNotification(input: {
       id,
       `Sent "${input.title}" to ${input.userId || 'all'}`
     );
+    return await dispatchEmailSmsNotification({
+      eventType: 'admin_broadcast',
+      title: input.title.trim().slice(0, 140),
+      message: input.body.trim().slice(0, 500),
+      recipientEmail: input.recipientEmail?.trim() || undefined,
+      recipientPhone: input.recipientPhone?.trim() || undefined,
+      metadata: {
+        Type: input.type.toUpperCase(),
+        Target: input.userId || 'all',
+      },
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
   }
@@ -723,3 +843,60 @@ export async function fetchAllInventory(): Promise<InventoryRecord[]> {
     handleFirestoreError(err, OperationType.LIST, 'inventory');
   }
 }
+
+export const FIRESTORE_EXPLORER_COLLECTIONS = [
+  'orders',
+  'dealers',
+  'users',
+  'notifications',
+  'serviceBookings',
+  'products',
+  'categories',
+  'coupons',
+  'banners',
+  'inventory',
+  'adminLogs',
+] as const;
+
+export type FirestoreExplorerCollection = (typeof FIRESTORE_EXPLORER_COLLECTIONS)[number];
+
+export interface FirestoreDocumentPreview {
+  id: string;
+  data: Record<string, unknown>;
+}
+
+function serializeFirestoreValue(val: unknown): unknown {
+  if (val === null || val === undefined) return val;
+  if (typeof val === 'object' && 'toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (Array.isArray(val)) {
+    return val.map(serializeFirestoreValue);
+  }
+  if (typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = serializeFirestoreValue(v);
+    }
+    return out;
+  }
+  return val;
+}
+
+export async function fetchFirestoreCollectionDocs(
+  collectionName: FirestoreExplorerCollection
+): Promise<FirestoreDocumentPreview[]> {
+  if (!FIRESTORE_EXPLORER_COLLECTIONS.includes(collectionName)) {
+    throw new Error('Unsupported collection name.');
+  }
+  try {
+    const snap = await getDocs(query(collection(db, collectionName), limit(50)));
+    return snap.docs.map((d) => ({
+      id: d.id,
+      data: serializeFirestoreValue(d.data()) as Record<string, unknown>,
+    }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, collectionName);
+  }
+}
+
