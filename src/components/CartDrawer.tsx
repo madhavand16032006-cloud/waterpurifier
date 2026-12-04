@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { CheckCircle2, MapPin, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { auth } from '../firebase';
 import { createOrderInFirestore, makeId, updateUserAddresses } from '../services/firestoreService';
 import { launchRazorpayWebCheckout, type VerifiedPaymentResult } from '../services/paymentService';
 import type { Order, PaymentMethod, SavedAddress } from '../types';
@@ -74,12 +75,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     wasOpenRef.current = open;
   }, [open, step]);
 
-  // Sync saved address & user defaults after async auth/profile load
+  // Sync saved address & user defaults after async auth/profile load (without overriding user's 'new' choice)
+  const hasAutoSelectedAddressRef = React.useRef(false);
   useEffect(() => {
-    if (savedAddresses.length > 0 && selectedAddressId === 'new' && !line1) {
+    if (savedAddresses.length > 0 && !hasAutoSelectedAddressRef.current) {
+      hasAutoSelectedAddressRef.current = true;
       setSelectedAddressId(savedAddresses[0].id);
+      return;
     }
-  }, [savedAddresses, selectedAddressId, line1]);
+    if (
+      selectedAddressId !== 'new' &&
+      !savedAddresses.some((a) => a.id === selectedAddressId) &&
+      pendingShippingAddress?.id !== selectedAddressId
+    ) {
+      setSelectedAddressId(savedAddresses[0]?.id || 'new');
+    }
+  }, [savedAddresses, selectedAddressId, pendingShippingAddress]);
 
   useEffect(() => {
     const defaultName = (isDealerMode ? dealerAccount?.contactPerson : '') || userProfile?.displayName || '';
@@ -171,18 +182,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     const newAddr: SavedAddress = {
       id: makeId('addr'),
       label: isDealerMode ? 'Warehouse' : 'Delivery',
-      recipientName: recipientName.trim(),
-      phone: phone.trim(),
-      line1: line1.trim(),
-      city: city.trim(),
-      state: stateName.trim() || 'IN',
-      postalCode: postalCode.trim(),
+      recipientName: recipientName.trim().slice(0, 120),
+      phone: phone.trim().slice(0, 24),
+      line1: line1.trim().slice(0, 200),
+      city: city.trim().slice(0, 80),
+      state: (stateName.trim() || 'IN').slice(0, 80),
+      postalCode: postalCode.trim().slice(0, 20),
       latitude: lat,
       longitude: lng,
     };
-    if (firebaseUser?.emailVerified) {
+    const activeUser = auth.currentUser || firebaseUser;
+    if (activeUser?.emailVerified) {
       try {
-        await updateUserAddresses(firebaseUser.uid, [newAddr, ...savedAddresses].slice(0, 10));
+        await updateUserAddresses(activeUser.uid, [newAddr, ...savedAddresses].slice(0, 10));
         setSelectedAddressId(newAddr.id);
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Unable to save address', 'error');
@@ -497,31 +509,57 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 {savedAddresses.length > 0 && (
                   <div className="space-y-2">
                     {savedAddresses.map((addr) => (
-                      <label
+                      <div
                         key={addr.id}
-                        className={`block p-3 border rounded-xl cursor-pointer text-xs ${
+                        className={`flex items-start justify-between gap-2 p-3 border rounded-xl text-xs ${
                           selectedAddressId === addr.id
                             ? 'border-[#0284C7] bg-sky-50/50'
                             : 'border-slate-200'
                         }`}
                       >
-                        <input
-                          type="radio"
-                          name="addr"
-                          checked={selectedAddressId === addr.id}
-                          onChange={() => setSelectedAddressId(addr.id)}
-                          className="mr-2"
-                        />
-                        <span className="font-semibold text-slate-900">{addr.recipientName}</span> ({addr.phone}) —{' '}
-                        {addr.line1}, {addr.city} {addr.postalCode}
-                      </label>
+                        <label className="flex-1 cursor-pointer min-w-0">
+                          <input
+                            type="radio"
+                            name="addr"
+                            checked={selectedAddressId === addr.id}
+                            onChange={() => setSelectedAddressId(addr.id)}
+                            className="mr-2"
+                          />
+                          <span className="font-semibold text-slate-900">{addr.recipientName}</span> ({addr.phone}) —{' '}
+                          {addr.line1}, {addr.city} {addr.postalCode}
+                        </label>
+                        {firebaseUser?.emailVerified && (
+                          <button
+                            type="button"
+                            aria-label="Remove saved address"
+                            onClick={async () => {
+                              try {
+                                const next = savedAddresses.filter((a) => a.id !== addr.id);
+                                await updateUserAddresses(firebaseUser.uid, next);
+                                if (selectedAddressId === addr.id) {
+                                  setSelectedAddressId(next[0]?.id || 'new');
+                                }
+                                showToast('Saved address removed', 'info');
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : 'Unable to remove address', 'error');
+                              }
+                            }}
+                            className="p-1 text-slate-400 hover:text-red-600 shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     ))}
-                    <label className="block text-xs text-[#0284C7] font-medium cursor-pointer pt-1">
+                    <label className="flex items-center text-xs text-[#0284C7] font-semibold cursor-pointer pt-1">
                       <input
                         type="radio"
                         name="addr"
                         checked={selectedAddressId === 'new'}
-                        onChange={() => setSelectedAddressId('new')}
+                        onChange={() => {
+                          setSelectedAddressId('new');
+                          setShowMap(true);
+                        }}
                         className="mr-2"
                       />
                       Deliver to a new address
@@ -580,18 +618,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowMap((v) => !v)}
-                      className="text-xs font-medium text-[#0284C7] hover:underline"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0284C7] bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100"
                     >
-                      {showMap ? 'Hide OpenStreetMap Pin' : 'Pin exact delivery location on OpenStreetMap'}
+                      <MapPin className="w-3.5 h-3.5" />
+                      {showMap ? 'Hide OpenStreetMap Picker' : 'Pin & Auto-Fill Address on OpenStreetMap'}
                     </button>
                     {showMap && (
                       <OpenStreetMapPicker
                         latitude={lat}
                         longitude={lng}
-                        onLocationChange={({ lat: newLat, lng: newLng, addressLabel }) => {
+                        onLocationChange={({ lat: newLat, lng: newLng, addressLabel, parsed }) => {
                           setLat(newLat);
                           setLng(newLng);
-                          if (addressLabel && !line1) {
+                          if (parsed) {
+                            if (parsed.line1) setLine1(parsed.line1);
+                            if (parsed.city) setCity(parsed.city);
+                            if (parsed.state) setStateName(parsed.state);
+                            if (parsed.postalCode) setPostalCode(parsed.postalCode);
+                          } else if (addressLabel) {
                             setLine1(addressLabel.slice(0, 140));
                           }
                         }}

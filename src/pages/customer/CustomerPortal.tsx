@@ -152,6 +152,9 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const [newAddrCity, setNewAddrCity] = useState('');
   const [newAddrState, setNewAddrState] = useState('');
   const [newAddrPin, setNewAddrPin] = useState('');
+  const [newAddrLat, setNewAddrLat] = useState(12.9716);
+  const [newAddrLng, setNewAddrLng] = useState(77.5946);
+  const [showProfileMap, setShowProfileMap] = useState(false);
 
   // Support FAQ accordion
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -303,12 +306,14 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
       const nextAddr: SavedAddress = {
         id: makeId('addr'),
         label: newAddrLabel.trim() || 'Home',
-        recipientName: newAddrRecipient.trim(),
-        phone: newAddrPhone.trim(),
-        line1: newAddrLine1.trim(),
-        city: newAddrCity.trim(),
-        state: newAddrState.trim(),
-        postalCode: newAddrPin.trim(),
+        recipientName: newAddrRecipient.trim().slice(0, 120),
+        phone: newAddrPhone.trim().slice(0, 24),
+        line1: newAddrLine1.trim().slice(0, 200),
+        city: newAddrCity.trim().slice(0, 80),
+        state: newAddrState.trim().slice(0, 80),
+        postalCode: newAddrPin.trim().slice(0, 20),
+        latitude: newAddrLat,
+        longitude: newAddrLng,
       };
       const current = userProfile?.addresses || [];
       await updateUserAddresses(firebaseUser.uid, [nextAddr, ...current].slice(0, 10));
@@ -318,6 +323,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
       setNewAddrCity('');
       setNewAddrState('');
       setNewAddrPin('');
+      setShowProfileMap(false);
       showToast('Address saved to profile', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save address', 'error');
@@ -1471,11 +1477,16 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
               <OpenStreetMapPicker
                 latitude={serviceLat}
                 longitude={serviceLng}
-                onLocationChange={({ lat, lng, addressLabel }) => {
+                onLocationChange={({ lat, lng, addressLabel, parsed }) => {
                   setServiceLat(lat);
                   setServiceLng(lng);
-                  if (addressLabel && !serviceAddress) {
+                  if (addressLabel) {
                     setServiceAddress(addressLabel.slice(0, 180));
+                  } else if (parsed?.line1) {
+                    const combined = [parsed.line1, parsed.city, parsed.state, parsed.postalCode]
+                      .filter(Boolean)
+                      .join(', ');
+                    if (combined) setServiceAddress(combined.slice(0, 180));
                   }
                 }}
               />
@@ -1624,18 +1635,63 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                 <div className="p-5 bg-white border border-slate-200 rounded-2xl space-y-4">
                   <h2 className="text-base font-semibold text-[#0B2559]">Saved Delivery Addresses</h2>
                   {(userProfile?.addresses || []).map((addr) => (
-                    <div key={addr.id} className="p-3 bg-[#F4F8FD] border border-sky-100 rounded-xl text-xs">
-                      <p className="font-semibold text-slate-900">
-                        {addr.label} — {addr.recipientName} ({addr.phone})
-                      </p>
-                      <p className="text-slate-600 mt-0.5">
-                        {addr.line1}, {addr.city}, {addr.state} {addr.postalCode}
-                      </p>
+                    <div key={addr.id} className="p-3 bg-[#F4F8FD] border border-sky-100 rounded-xl text-xs flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">
+                          {addr.label} — {addr.recipientName} ({addr.phone})
+                        </p>
+                        <p className="text-slate-600 mt-0.5">
+                          {addr.line1}, {addr.city}, {addr.state} {addr.postalCode}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const remaining = (userProfile?.addresses || []).filter((a) => a.id !== addr.id);
+                            await updateUserAddresses(firebaseUser.uid, remaining);
+                            showToast('Address removed', 'info');
+                          } catch (err) {
+                            showToast(err instanceof Error ? err.message : 'Unable to remove address', 'error');
+                          }
+                        }}
+                        className="text-red-600 hover:underline shrink-0"
+                      >
+                        Remove
+                      </button>
                     </div>
                   ))}
 
                   <form onSubmit={handleSaveAddress} className="space-y-2.5 pt-2 border-t border-slate-200">
-                    <p className="text-xs font-semibold text-slate-700">Add New Address</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-700">Add New Address</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowProfileMap((v) => !v)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#0066E6] hover:underline"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        {showProfileMap ? 'Hide Map Picker' : 'Pick on OpenStreetMap'}
+                      </button>
+                    </div>
+                    {showProfileMap && (
+                      <OpenStreetMapPicker
+                        latitude={newAddrLat}
+                        longitude={newAddrLng}
+                        onLocationChange={({ lat, lng, addressLabel, parsed }) => {
+                          setNewAddrLat(lat);
+                          setNewAddrLng(lng);
+                          if (parsed) {
+                            if (parsed.line1) setNewAddrLine1(parsed.line1);
+                            if (parsed.city) setNewAddrCity(parsed.city);
+                            if (parsed.state) setNewAddrState(parsed.state);
+                            if (parsed.postalCode) setNewAddrPin(parsed.postalCode);
+                          } else if (addressLabel) {
+                            setNewAddrLine1(addressLabel.slice(0, 140));
+                          }
+                        }}
+                      />
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
                         type="text"

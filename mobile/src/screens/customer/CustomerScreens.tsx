@@ -1593,6 +1593,24 @@ export const ServiceMapScreen: React.FC = () => {
     );
   }, [firebaseUser]);
 
+  const reverseFillMobileAddress = async (lat: number, lng: number) => {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${encodeURIComponent(
+          lat
+        )}&lon=${encodeURIComponent(lng)}`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { display_name?: string };
+        if (data.display_name) {
+          setAddress(data.display_name.slice(0, 180));
+        }
+      }
+    } catch {
+      // Optional reverse geocode
+    }
+  };
+
   const useCurrentLocation = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
@@ -1600,7 +1618,10 @@ export const ServiceMapScreen: React.FC = () => {
       return;
     }
     const loc = await Location.getCurrentPositionAsync({});
-    setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
+    const lat = loc.coords.latitude;
+    const lng = loc.coords.longitude;
+    setCoords({ lat, lng });
+    void reverseFillMobileAddress(lat, lng);
   };
 
   const handleBookService = async () => {
@@ -1693,6 +1714,7 @@ export const ServiceMapScreen: React.FC = () => {
                 const parsed = JSON.parse(e.nativeEvent.data);
                 if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
                   setCoords({ lat: parsed.lat, lng: parsed.lng });
+                  void reverseFillMobileAddress(parsed.lat, parsed.lng);
                 }
               } catch {
                 // ignore malformed message
